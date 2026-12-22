@@ -14,6 +14,7 @@ import * as groups from "@/server/groups";
 import * as invites from "@/server/invites";
 import * as ledgers from "@/server/ledgers";
 import * as methods from "@/server/payment-methods";
+import { readReceipt } from "@/server/receipts";
 import { endSession, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
@@ -129,13 +130,17 @@ export async function removeMember(ledgerId: string, memberId: string): Promise<
   return change((db, user) => ledgers.removeMember(db, user, id.parse(ledgerId), id.parse(memberId)));
 }
 
-/** Without an `expenseId`, adds a new expense. */
-export async function saveExpense(ledgerId: string, expenseId: string | null, input: ledgers.ExpenseInput): Promise<Result> {
-  return change((db, user) => {
+/** Without an `expenseId`, adds a new expense. The form's `receipt` is the new file; without a form, the old one stays. */
+export async function saveExpense(
+  ledgerId: string, expenseId: string | null, input: ledgers.ExpenseInput, receiptChange: FormData | "keep" | "remove",
+): Promise<Result> {
+  return change(async (db, user) => {
     const valid = expenseInput.parse(input);
+    const file = receiptChange instanceof FormData ? receiptChange.get("receipt") : null;
+    const receipt = file instanceof File ? await readReceipt(file) : receiptChange === "remove" ? null : undefined;
     return expenseId
-      ? ledgers.updateExpense(db, user, id.parse(ledgerId), id.parse(expenseId), valid)
-      : ledgers.addExpense(db, user, id.parse(ledgerId), valid);
+      ? ledgers.updateExpense(db, user, id.parse(ledgerId), id.parse(expenseId), valid, receipt)
+      : ledgers.addExpense(db, user, id.parse(ledgerId), valid, receipt);
   });
 }
 

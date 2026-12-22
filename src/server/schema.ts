@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -74,6 +74,16 @@ export const expenseShares = pgTable("expense_shares", {
   memberId: uuid("member_id").notNull().references(() => members.id),
   amount: pesos(),
 }, (t) => [primaryKey({ columns: [t.expenseId, t.memberId] })]);
+
+const bytea = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });
+
+/** The photo or PDF that supports an expense. Load `data` only to show the file. */
+export const receipts = pgTable("receipts", {
+  expenseId: uuid("expense_id").primaryKey().references(() => expenses.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  data: bytea("data").notNull(),
+});
 
 /** A transfer between two people that somebody marked as paid. */
 export const payments = pgTable("payments", {

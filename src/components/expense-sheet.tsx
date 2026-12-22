@@ -4,6 +4,7 @@ import { useState } from "react";
 import { deleteExpense, saveExpense } from "@/app/actions";
 import { splitEqually } from "@/lib/balances";
 import { formatMoney, parseMoney } from "@/lib/money";
+import { ReceiptField, type ReceiptChoice } from "./receipt-field";
 import type { Expense, Member } from "@/server/ledgers";
 import { Sheet } from "./sheet";
 
@@ -16,14 +17,25 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
   const [payerId, setPayerId] = useState(expense?.payerId ?? myId ?? members[0]!.id);
   const [chosen, setChosen] = useState(() => new Set(expense ? expense.shares.map((s) => s.memberId) : members.map((m) => m.id)));
 
+  const [receipt, setReceipt] = useState<ReceiptChoice>("keep");
+
   const participantIds = members.map((m) => m.id).filter((id) => chosen.has(id));
   const shares = new Map(participantIds.length ? splitEqually(amount, participantIds).map((s) => [s.memberId, s.amount]) : []);
   const toggle = (id: string) => setChosen((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
   const nameOf = (m: Member) => (m.id === myId ? "Yo" : m.name);
 
+  const save = () => {
+    let change: FormData | "keep" | "remove";
+    if (receipt instanceof File) {
+      change = new FormData();
+      change.set("receipt", receipt);
+    } else change = receipt;
+    return saveExpense(ledgerId, expense?.id ?? null, { title, amount, payerId, participantIds, spentOn }, change);
+  };
+
   return (
     <Sheet title={expense ? "Editar gasto" : "Nuevo gasto"} onClose={onClose}
-      onSubmit={() => saveExpense(ledgerId, expense?.id ?? null, { title, amount, payerId, participantIds, spentOn })}
+      onSubmit={save}
       extras={expense && [{ label: "Eliminar gasto", confirm: "Toca otra vez para eliminarlo", run: () => deleteExpense(ledgerId, expense.id) }]}>
       <div className="field">
         <label htmlFor="expense-title">Concepto</label>
@@ -62,6 +74,7 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
           ))}
         </ul>
       </fieldset>
+      <ReceiptField current={expense?.receipt ?? null} choice={receipt} onChange={setReceipt} />
     </Sheet>
   );
 }

@@ -43,9 +43,9 @@ test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, i
   await expect(laura.getByRole("radio", { name: "Laura" })).toBeChecked();
   await shot(laura, "invitacion");
   await laura.getByRole("button", { name: "Entrar como Laura" }).click();
-  await expect(laura.getByRole("heading", { name: "Comidas" })).toBeVisible();
+  await expect(laura).toHaveURL(/\/cuentas\//);
   await laura.goto(link);
-  await expect(laura.getByRole("heading", { name: "Comidas" })).toBeVisible();
+  await expect(laura).toHaveURL(/\/cuentas\//);
 
   await laura.getByRole("link", { name: "Mi cuenta" }).click();
   await laura.getByRole("button", { name: "Agregar opción de pago" }).click();

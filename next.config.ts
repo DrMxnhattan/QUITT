@@ -5,7 +5,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   poweredByHeader: false,
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // Receipts weigh up to 5 MB, and the form around them needs a little more.
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: "6mb" } },
   headers: async () => [{
     source: "/:path*",
     headers: [

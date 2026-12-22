@@ -84,6 +84,9 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
                         <span className="secondary">{mine ? `Tu parte ${formatMoney(mine.amount)}` : "No participaste"}</span>
                       </span>
                     </button>
+                    {expense.receipt && (
+                      <a className="link receipt" href={`/soportes/${expense.id}`} target="_blank" aria-label={`Ver soporte de ${expense.title}`}>Ver soporte</a>
+                    )}
                   </li>
                 );
               })}

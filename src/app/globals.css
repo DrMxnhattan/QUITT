@@ -64,6 +64,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .row:disabled { opacity: 1; }
 .row.wrap { flex-wrap: wrap; }
+.receipt { padding: 0 16px; margin-top: -6px; font-size: 15px; }
+.file { display: none; }
 .inset { background: var(--bg); border-radius: 12px; }
 .centered { align-items: center; text-align: center; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
