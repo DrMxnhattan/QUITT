@@ -39,6 +39,11 @@ export function formatDate(day: string): string {
   );
 }
 
+/** Such as "22 de diciembre, 4:05 p. m.". */
+export function formatMoment(instant: Date): string {
+  return new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" }).format(instant);
+}
+
 export function formatInstant(instant: Date): string {
   return new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" }).format(instant);
 }

@@ -11,6 +11,8 @@ export const users = pgTable("users", {
   /** Always stored in lower case. */
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  /** Empty until the person opens a link sent to their email. */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -21,11 +23,28 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (t) => [index("sessions_user_idx").on(t.userId)]);
 
-export const failedLogins = pgTable("failed_logins", {
+/** Something that can only happen so many times in a while. `key` says what and by whom. */
+export const attempts = pgTable("attempts", {
   id: id(),
-  email: text("email").notNull(),
+  key: text("key").notNull(),
   createdAt: createdAt(),
-}, (t) => [index("failed_logins_email_idx").on(t.email, t.createdAt)]);
+}, (t) => [index("attempts_key_idx").on(t.key, t.createdAt), index("attempts_created_idx").on(t.createdAt)]);
+
+/** The secret part of a link sent by email. */
+export const emailTokens = pgTable("email_tokens", {
+  /** SHA-256 of the link's token. */
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: ["verify", "reset"] }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("email_tokens_user_idx").on(t.userId)]);
+
+/** Copies of the database kept in the bucket. */
+export const backups = pgTable("backups", {
+  /** The file's name in the bucket. */
+  key: text("key").primaryKey(),
+  createdAt: createdAt(),
+});
 
 /** Several ledgers that are settled together, such as those of one trip. */
 export const groups = pgTable("groups", {
@@ -43,6 +62,7 @@ export const ledgers = pgTable("ledgers", {
   groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
   /** The secret part of the invitation link. */
   inviteCode: text("invite_code").notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '7 days'`),
   createdAt: createdAt(),
 }, (t) => [index("ledgers_group_idx").on(t.groupId)]);
 
@@ -157,3 +177,14 @@ export const paymentMethods = pgTable("payment_methods", {
   preferred: boolean("preferred").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [index("payment_methods_user_idx").on(t.userId)]);
+
+/** Who changed what in a ledger. Nothing here is ever edited. */
+export const activity = pgTable("activity", {
+  id: id(),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  /** The name the person had then. Empty for what the application does by itself. */
+  actor: text("actor"),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  summary: text("summary").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("activity_ledger_idx").on(t.ledgerId, t.createdAt)]);

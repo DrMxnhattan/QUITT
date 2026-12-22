@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { JoinForm } from "@/components/join-form";
 import { getDb } from "@/server/db";
+import { mustVerify } from "@/server/accounts";
 import { findInvite } from "@/server/invites";
 import { currentUser } from "@/server/session";
 
@@ -10,6 +11,7 @@ export const metadata = { title: "Invitación", robots: { index: false } };
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const user = await currentUser();
+  if (user && mustVerify(user)) redirect(`/verificar?next=${encodeURIComponent(`/unirse/${code}`)}`);
   const invite = await findInvite(await getDb(), code, user?.id ?? null);
 
   if (!invite) {

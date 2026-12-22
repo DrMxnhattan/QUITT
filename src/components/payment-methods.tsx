@@ -57,7 +57,7 @@ export function PaymentMethods({ methods }: { methods: PaymentMethod[] }) {
             <label htmlFor="method-detail">{isInPerson(type) ? "Nota (opcional)" : "Dato para pagarte"}</label>
             <input className="input" id="method-detail" value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={200}
               required={!isInPerson(type)} placeholder={HINTS[type]} autoComplete="off" />
-            <p className="secondary">Nunca escribas claves ni códigos de seguridad.</p>
+            <p className="secondary">Nunca escribas claves, códigos de seguridad ni el número de una tarjeta.</p>
           </div>
         </Sheet>
       )}

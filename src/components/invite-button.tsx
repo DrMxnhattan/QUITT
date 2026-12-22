@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { replaceExpiredInvite } from "@/app/actions";
+import { ActionButton } from "./action-button";
 
-export function InviteButton({ code, ledgerName }: { code: string; ledgerName: string }) {
+type Props = { ledgerId: string; ledgerName: string; code: string | null; expires: string };
+
+export function InviteButton({ ledgerId, ledgerName, code, expires }: Props) {
   const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
   const [link, setLink] = useState("");
   const share = async () => {
@@ -25,6 +29,9 @@ export function InviteButton({ code, ledgerName }: { code: string; ledgerName: s
       setState("manual");
     }
   };
+  if (!code) {
+    return <ActionButton className="button" action={() => replaceExpiredInvite(ledgerId)}>Crear enlace de invitación</ActionButton>;
+  }
   return (
     <>
       <button className="button" onClick={share}>{state === "copied" ? "Enlace copiado" : "Invitar con un enlace"}</button>
@@ -34,6 +41,7 @@ export function InviteButton({ code, ledgerName }: { code: string; ledgerName: s
           <input className="input" id="invite-link" readOnly value={link} onFocus={(e) => e.target.select()} />
         </div>
       )}
+      <p className="secondary">El enlace sirve hasta el {expires}. Compártelo solo con quienes participan.</p>
     </>
   );
 }

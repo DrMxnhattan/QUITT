@@ -3,6 +3,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { planTransfers, type Transfer } from "@/lib/balances";
 import { UserError } from "@/lib/errors";
 import { findPeople, groupBalances, type Person } from "@/lib/people";
+import { formatMoney } from "@/lib/money";
+import { noteAll } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
 import { groupVisibleTo, listLedgers, lockGroup, onlyOwner, openGroupPayments, type Ledger, type Payment } from "./ledgers";
@@ -74,11 +76,20 @@ export async function renameGroup(db: Db, user: User, groupId: string, name: str
   });
 }
 
+/** In every ledger of the group, since its transfers are for all of them. */
+const noteInGroup = (tx: Db, user: User, group: Group, summary: string) => noteAll(tx, user, group.ledgers.map((l) => l.id), summary);
+
+function describeTransfer(group: Group, { from, to, amount }: Transfer): string {
+  const name = (id: string) => group.people.find((p) => p.key === id || p.memberIds.includes(id))?.name ?? "alguien";
+  return `la transferencia de ${formatMoney(amount)} de ${name(from)} a ${name(to)} en el grupo «${group.name}»`;
+}
+
 /** The ledgers stay, outside any group, with the balances they have. */
 export async function deleteGroup(db: Db, user: User, groupId: string): Promise<void> {
   await change(db, user, groupId, async (tx, group) => {
     onlyOwner(group, user);
     if (group.payments.length > 0) throw new UserError("Este grupo tiene pagos a medias. Termina de resolverlo o deshazlos primero.");
+    await noteInGroup(tx, user, group, `eliminó el grupo «${group.name}»`);
     await tx.delete(groups).where(eq(groups.id, groupId));
   });
 }
@@ -105,6 +116,7 @@ export async function markGroupPaid(db: Db, user: User, groupId: string, transfe
       throw new UserError("Los saldos cambiaron. Revisa de nuevo las transferencias.");
     }
     await tx.insert(groupPayments).values({ groupId, fromId: payer.memberIds[0]!, toId: payee.memberIds[0]!, amount });
+    await noteInGroup(tx, user, group, `marcó como pagada ${describeTransfer(group, transfer)}`);
     if (group.plan.length === 1) await settle(tx, (await getGroup(tx, user, groupId))!);
   });
 }
@@ -113,14 +125,18 @@ export async function markGroupPaid(db: Db, user: User, groupId: string, transfe
 export async function closeGroup(db: Db, user: User, groupId: string): Promise<void> {
   await change(db, user, groupId, async (tx, group) => {
     if (group.plan.length > 0) throw new UserError("Todavía faltan transferencias en este grupo.");
-    if (group.ledgers.some((ledger) => ledger.plan.length > 0)) await settle(tx, group);
+    if (!group.ledgers.some((ledger) => ledger.plan.length > 0)) return;
+    await settle(tx, group);
+    await noteInGroup(tx, user, group, `dejó en cero las cuentas del grupo «${group.name}»`);
   });
 }
 
 export async function undoGroupPayment(db: Db, user: User, groupId: string, paymentId: string): Promise<void> {
   await change(db, user, groupId, async (tx, group) => {
-    if (!group.payments.some((p) => p.id === paymentId)) throw new UserError("Ese pago ya cambió. Recarga la página.");
+    const old = group.payments.find((p) => p.id === paymentId);
+    if (!old) throw new UserError("Ese pago ya cambió. Recarga la página.");
     await tx.delete(groupPayments).where(eq(groupPayments.id, paymentId));
+    await noteInGroup(tx, user, group, `deshizo ${describeTransfer(group, old)}`);
   });
 }
 
@@ -130,5 +146,6 @@ export async function reopenGroup(db: Db, user: User, groupId: string, settlemen
     if (!group.settlements.some((s) => s.id === settlementId)) return;
     await tx.delete(adjustments).where(eq(adjustments.settlementId, settlementId));
     await tx.delete(groupSettlements).where(eq(groupSettlements.id, settlementId));
+    await noteInGroup(tx, user, group, `volvió a abrir el grupo «${group.name}»`);
   });
 }

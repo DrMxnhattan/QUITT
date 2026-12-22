@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { logIn, register } from "@/app/actions";
 
-export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: string }) {
+export function AuthForm({ mode, next, canReset }: { mode: "entrar" | "registro"; next?: string; canReset?: boolean }) {
   const isNew = mode === "registro";
   const [state, action, pending] = useActionState(isNew ? register : logIn, {});
   return (
@@ -35,6 +35,7 @@ export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: s
           </div>
           <button className="button" disabled={pending}>{isNew ? "Crear usuario" : "Entrar"}</button>
         </form>
+        {canReset && <p><Link className="link" href="/olvide">Olvidé mi contraseña</Link></p>}
         <p>
           {isNew ? "¿Ya tienes usuario? " : "¿Primera vez aquí? "}
           <Link className="link" href={{ pathname: isNew ? "/entrar" : "/registro", query: next ? { next } : {} }}>{isNew ? "Entra" : "Crea tu usuario"}</Link>

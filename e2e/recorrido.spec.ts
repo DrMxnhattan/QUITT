@@ -65,7 +65,7 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
   await expect(page.getByText("Comidas").last()).toBeVisible();
 });
 
-test("editar y eliminar", async ({ page, isMobile }) => {
+test("editar y eliminar", async ({ page, isMobile }, info) => {
   await register(page, "Manuel");
   await page.getByRole("button", { name: "Nueva cuenta" }).click();
   await page.getByLabel("Nombre de la cuenta").fill("Mercado");
@@ -99,6 +99,12 @@ test("editar y eliminar", async ({ page, isMobile }) => {
   await sheet.getByRole("button", { name: "Eliminar gasto" }).click();
   await sheet.getByRole("button", { name: "Toca otra vez" }).click();
   await expect(page.getByText("Todavía no hay gastos")).toBeVisible();
+
+  await page.getByRole("link", { name: "Ver quién ha hecho cambios" }).click();
+  await expect(page.getByText("eliminó el gasto «Frutas» de $ 40.000")).toBeVisible();
+  await expect(page.getByText("el valor pasó de $ 30.001 a $ 40.000")).toBeVisible();
+  await page.screenshot({ path: `test-results/pantallas/${info.project.name}-cambios.png` });
+  await page.getByRole("link", { name: "Mercado" }).first().click();
 
   await page.getByRole("button", { name: "Editar cuenta" }).click();
   await sheet.getByRole("button", { name: "Eliminar cuenta" }).click();

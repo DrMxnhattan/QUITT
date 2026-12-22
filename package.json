@@ -14,10 +14,12 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node scripts/migrate.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:restore": "node scripts/restore.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "aws4fetch": "^1.0.20",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",
     "pg": "^8.23.1",

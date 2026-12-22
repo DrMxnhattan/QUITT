@@ -1,8 +1,10 @@
 import "server-only";
 import { and, eq, isNull, lte } from "drizzle-orm";
 import { splitEqually } from "@/lib/balances";
-import { nextOccurrence, type Frequency } from "@/lib/dates";
+import { FREQUENCIES, formatDay, nextOccurrence, type Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
+import { formatMoney } from "@/lib/money";
+import { describeChanges, nameOf, note } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
 import { change, requireMembers, type Ledger } from "./ledgers";
@@ -22,6 +24,7 @@ export async function addRecurring(db: Db, user: User, ledgerId: string, input: 
     requireMembers(ledger, [input.payerId, ...participantIds]);
     const [row] = await tx.insert(recurring).values({ ...values, ledgerId, startsOn: input.nextDue }).returning({ id: recurring.id });
     await tx.insert(recurringMembers).values([...new Set(participantIds)].map((memberId) => ({ recurringId: row!.id, memberId })));
+    await note(tx, user, ledgerId, `agregó el pago periódico «${input.title}» de ${formatMoney(input.amount)}, ${FREQUENCIES[input.frequency].toLowerCase()}`);
   });
 }
 
@@ -40,15 +43,21 @@ export async function updateRecurring(db: Db, user: User, ledgerId: string, recu
     await tx.delete(recurringMembers).where(eq(recurringMembers.recurringId, recurringId));
     await tx.insert(recurringMembers)
       .values([...new Set(participantIds)].map((memberId) => ({ recurringId, memberId, advance: advances.get(memberId) ?? null })));
+    const changes = describeChanges(ledger, old, { ...input, shares: participantIds.map((memberId) => ({ memberId })) });
+    if (input.frequency !== old.frequency) changes.push(`se repite ${FREQUENCIES[input.frequency].toLowerCase()}`);
+    if (input.nextDue !== old.nextDue) changes.push(`el próximo cobro es el ${formatDay(input.nextDue)}`);
+    if (changes.length) await note(tx, user, ledgerId, `cambió el pago periódico «${old.title}»: ${changes.join("; ")}`);
   });
 }
 
 export async function deleteRecurring(db: Db, user: User, ledgerId: string, recurringId: string): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
-    if (find(ledger, recurringId).advances.length > 0) {
+    const old = find(ledger, recurringId);
+    if (old.advances.length > 0) {
       throw new UserError("Alguien ya pagó su parte del próximo cobro. Desmárcalo antes de eliminarlo.");
     }
     await tx.delete(recurring).where(eq(recurring.id, recurringId));
+    await note(tx, user, ledgerId, `eliminó el pago periódico «${old.title}» de ${formatMoney(old.amount)}`);
   });
 }
 
@@ -68,6 +77,9 @@ export async function setAdvance(db: Db, user: User, ledgerId: string, recurring
     const row = and(eq(recurringMembers.recurringId, recurringId), eq(recurringMembers.memberId, memberId));
     await tx.update(recurringMembers).set({ advance: paid ? share.amount : null })
       .where(paid ? and(row, isNull(recurringMembers.advance)) : row);
+    if (paid === item.advances.some((a) => a.memberId === memberId)) return;
+    const what = `la parte de ${nameOf(ledger, memberId)} en el próximo cobro de «${item.title}»`;
+    await note(tx, user, ledgerId, paid ? `marcó como pagada ${what}` : `desmarcó ${what}`);
   });
 }
 
@@ -91,6 +103,7 @@ export async function chargeDue(db: Db, today: string): Promise<void> {
       while (on <= today) {
         const [expense] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn: on, recurringId: id }).returning({ id: expenses.id });
         await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId: expense!.id })));
+        await note(tx, null, ledgerId, `Se registró el cobro de «${title}» por ${formatMoney(amount)} del ${formatDay(on)}`);
         on = nextOccurrence(startsOn, frequency, on);
       }
       const advances = people.flatMap((p) => (p.advance === null ? [] : [{ ledgerId, fromId: p.memberId, toId: payerId, amount: p.advance }]));

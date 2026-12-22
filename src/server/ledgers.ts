@@ -3,6 +3,8 @@ import { and, asc, desc, eq, exists, inArray, isNull, max, or, sql } from "drizz
 import { computeBalances, planTransfers, splitEqually, type Share, type Transfer } from "@/lib/balances";
 import type { Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
+import { formatMoney } from "@/lib/money";
+import { describeChanges, describeExpense, nameOf, note } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
 import type { ReceiptFile } from "./receipts";
@@ -24,8 +26,9 @@ export type Recurring = {
 export type Payment = Transfer & { id: string };
 export type Ledger = {
   id: string; name: string; ownerId: string; groupId: string | null;
-  /** Only for people who can change the ledger. */
+  /** Only for people who can change the ledger, and while the link works. */
   inviteCode: string | null;
+  inviteExpiresAt: Date;
   /** False for people who see this ledger only because they are in another one of its group. */
   canEdit: boolean;
   members: Member[]; expenses: Expense[]; payments: Payment[]; recurring: Recurring[];
@@ -77,7 +80,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
   const adjusted = await db.select().from(adjustments).where(inArray(adjustments.ledgerId, ids));
 
   const sharesByExpense = Map.groupBy(shares, (share) => share.expenseId);
-  return rows.map(({ id, name, ownerId, groupId, inviteCode }) => {
+  return rows.map(({ id, name, ownerId, groupId, inviteCode, inviteExpiresAt }) => {
     const own = {
       members: people.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, name: p.name, userId: p.userId })),
       expenses: spent.filter((e) => e.ledgerId === id).map((e) => ({
@@ -96,7 +99,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     };
     const balances = computeBalances({ memberIds: own.members.map((m) => m.id), ...own, adjustments: adjusted.filter((a) => a.ledgerId === id) });
     const canEdit = ownerId === user.id || own.members.some((m) => m.userId === user.id);
-    return { id, name, ownerId, groupId, inviteCode: canEdit ? inviteCode : null, canEdit, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
+    return { id, name, ownerId, groupId, inviteCode: canEdit && inviteExpiresAt > new Date() ? inviteCode : null, inviteExpiresAt, canEdit, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
   });
 }
 
@@ -174,6 +177,7 @@ export async function moveLedger(db: Db, user: User, ledgerId: string, groupId: 
       if (ledger.groupId === groupId) return;
       await requireNoGroupHistory(inner, ledger);
       await inner.update(ledgers).set({ groupId }).where(eq(ledgers.id, ledgerId));
+      await note(inner, user, ledgerId, groupId ? "pasó la cuenta a otro grupo" : "sacó la cuenta de su grupo");
       if (groupId) await linkNamesInGroup(inner, groupId);
     });
   });
@@ -189,6 +193,7 @@ export async function createLedger(db: Db, user: User, input: { name: string; pe
     const ledgerId = ledger!.id;
     await tx.insert(members).values(names.map((name, position) => ({ ledgerId, name, position, userId: position === 0 ? user.id : null })));
     if (groupId) await linkNamesInGroup(tx, groupId);
+    await note(tx, user, ledgerId, "creó la cuenta");
     return ledgerId;
   });
 }
@@ -196,7 +201,9 @@ export async function createLedger(db: Db, user: User, input: { name: string; pe
 export async function renameLedger(db: Db, user: User, ledgerId: string, name: string): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
     onlyOwner(ledger, user);
+    if (name === ledger.name) return;
     await tx.update(ledgers).set({ name }).where(eq(ledgers.id, ledgerId));
+    await note(tx, user, ledgerId, `le cambió el nombre a la cuenta: antes era «${ledger.name}»`);
   });
 }
 
@@ -218,6 +225,7 @@ export async function addMember(db: Db, user: User, ledgerId: string, name: stri
     if (ledger.members.some((m) => sameName(m.name, name))) throw new UserError(`${name} ya está en la lista.`);
     const [last] = await tx.select({ position: max(members.position) }).from(members).where(eq(members.ledgerId, ledgerId));
     await tx.insert(members).values({ ledgerId, name, position: (last?.position ?? -1) + 1 });
+    await note(tx, user, ledgerId, `agregó a ${name}`);
     if (ledger.groupId) await linkNamesInGroup(tx, ledger.groupId);
   });
 }
@@ -226,7 +234,10 @@ export async function renameMember(db: Db, user: User, ledgerId: string, memberI
   await change(db, user, ledgerId, async (tx, ledger) => {
     requireMembers(ledger, [memberId]);
     if (ledger.members.some((m) => m.id !== memberId && sameName(m.name, name))) throw new UserError(`${name} ya está en la lista.`);
+    const old = nameOf(ledger, memberId);
+    if (name === old) return;
     await tx.update(members).set({ name }).where(eq(members.id, memberId));
+    await note(tx, user, ledgerId, `cambió el nombre de ${old} por ${name}`);
   });
 }
 
@@ -244,6 +255,7 @@ export async function removeMember(db: Db, user: User, ledgerId: string, memberI
         .where(or(eq(groupPayments.fromId, memberId), eq(groupPayments.toId, memberId))).limit(1)).length > 0;
     if (used) throw new UserError("Esta persona ya tiene gastos, pagos o cobros periódicos. Quítala de ellos primero.");
     await tx.delete(members).where(eq(members.id, memberId));
+    await note(tx, user, ledgerId, `quitó a ${nameOf(ledger, memberId)}`);
   });
 }
 
@@ -279,26 +291,38 @@ export async function addExpense(db: Db, user: User, ledgerId: string, input: Ex
     const [row] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn }).returning({ id: expenses.id });
     await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId: row!.id })));
     await saveReceipt(tx, row!.id, receipt);
+    await note(tx, user, ledgerId, `agregó ${describeExpense(ledger, { ...input, shares })}`);
   });
 }
 
 export async function updateExpense(db: Db, user: User, ledgerId: string, expenseId: string, input: ExpenseInput, receipt?: ReceiptChange): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
-    if (!ledger.expenses.some((e) => e.id === expenseId)) throw new UserError("Ese gasto ya no existe.");
+    const old = ledger.expenses.find((e) => e.id === expenseId);
+    if (!old) throw new UserError("Ese gasto ya no existe.");
     const shares = sharesFor(ledger, input);
     const { title, amount, payerId, spentOn } = input;
     await tx.update(expenses).set({ title, amount, payerId, spentOn }).where(eq(expenses.id, expenseId));
     await tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId));
     await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId })));
     await saveReceipt(tx, expenseId, receipt);
+    const changes = describeChanges(ledger, old, { ...input, shares });
+    if (receipt) changes.push(old.receipt ? "reemplazó el soporte" : "agregó un soporte");
+    if (receipt === null && old.receipt) changes.push("quitó el soporte");
+    if (changes.length) await note(tx, user, ledgerId, `cambió el gasto «${old.title}»: ${changes.join("; ")}`);
   });
 }
 
 export async function deleteExpense(db: Db, user: User, ledgerId: string, expenseId: string): Promise<void> {
-  await change(db, user, ledgerId, async (tx) => {
-    await tx.delete(expenses).where(and(eq(expenses.id, expenseId), eq(expenses.ledgerId, ledgerId)));
+  await change(db, user, ledgerId, async (tx, ledger) => {
+    const old = ledger.expenses.find((e) => e.id === expenseId);
+    if (!old) return;
+    await tx.delete(expenses).where(eq(expenses.id, expenseId));
+    await note(tx, user, ledgerId, `eliminó ${describeExpense(ledger, old)}`);
   });
 }
+
+const describeTransfer = (ledger: Ledger, { from, to, amount }: Transfer) =>
+  `la transferencia de ${formatMoney(amount)} de ${nameOf(ledger, from)} a ${nameOf(ledger, to)}`;
 
 /** Records a transfer only while the plan still asks for it, so a double tap or an old page pays nothing twice. */
 export async function markPaid(db: Db, user: User, ledgerId: string, transfer: Transfer): Promise<void> {
@@ -311,11 +335,15 @@ export async function markPaid(db: Db, user: User, ledgerId: string, transfer: T
       throw new UserError("Los saldos cambiaron. Revisa de nuevo las transferencias.");
     }
     await tx.insert(payments).values({ ledgerId, fromId: from, toId: to, amount });
+    await note(tx, user, ledgerId, `marcó como pagada ${describeTransfer(ledger, transfer)}`);
   });
 }
 
 export async function undoPayment(db: Db, user: User, ledgerId: string, paymentId: string): Promise<void> {
-  await change(db, user, ledgerId, async (tx) => {
-    await tx.delete(payments).where(and(eq(payments.id, paymentId), eq(payments.ledgerId, ledgerId)));
+  await change(db, user, ledgerId, async (tx, ledger) => {
+    const old = ledger.payments.find((p) => p.id === paymentId);
+    if (!old) return;
+    await tx.delete(payments).where(eq(payments.id, paymentId));
+    await note(tx, user, ledgerId, `deshizo ${describeTransfer(ledger, old)}`);
   });
 }

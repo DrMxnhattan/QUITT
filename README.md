@@ -22,7 +22,11 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 - Un soporte por gasto: foto o PDF de máximo 3 MB, guardado en la base de datos.
 - Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación.
 
-Aún no incluye avisos por correo ni recuperación de contraseña.
+- Un registro de quién agrega, cambia o elimina algo en cada cuenta.
+- Confirmación del correo y recuperación de contraseña, cuando hay un servicio de correo configurado.
+- Una copia de seguridad diaria, cuando hay un lugar donde guardarla.
+
+Aún no incluye avisos por correo de los pagos periódicos.
 
 Mientras la aplicación corra solo en tu computador, los enlaces de invitación solo abren allí. Para compartirlos hay que publicarla.
 
@@ -35,6 +39,23 @@ Usa una base de datos PostgreSQL y sirve la aplicación por HTTPS:
 3. Ejecuta `npm run build` y luego `npm run start`.
 
 En Railway, el servicio de la aplicación usa `npm run db:migrate` como «Pre-deploy Command» y `/entrar` como «Healthcheck Path», y toma `DATABASE_URL` del servicio de PostgreSQL.
+
+### Correos
+
+Se envían con [Brevo](https://www.brevo.com). Define `BREVO_API_KEY` y `EMAIL_FROM` (un remitente verificado en Brevo). Los enlaces usan `APP_URL` o, en Railway, el dominio del servicio. Sin estas variables, QUITT funciona igual, pero no pide confirmar el correo ni permite recuperar la contraseña.
+
+### Copias de seguridad
+
+Se guardan cada día en un bucket compatible con S3 y se conservan 30 días. Define `BACKUP_BUCKET`, `BACKUP_ENDPOINT`, `BACKUP_REGION`, `BACKUP_ACCESS_KEY_ID` y `BACKUP_SECRET_ACCESS_KEY`. No incluyen las sesiones abiertas.
+
+Para restaurar la más reciente, crea una base de datos vacía y ejecuta con su `DATABASE_URL`:
+
+```
+npm run db:migrate
+npm run db:restore -- ultima
+```
+
+En vez de `ultima` puedes dar la ruta de un archivo.
 
 ## Para desarrollar
 

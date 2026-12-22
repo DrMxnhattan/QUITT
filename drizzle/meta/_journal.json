@@ -29,6 +29,13 @@
       "when": 1797955060298,
       "tag": "0003_periodicos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797956892989,
+      "tag": "0004_seguridad",
+      "breakpoints": true
     }
   ]
 }

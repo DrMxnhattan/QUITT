@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { removeMember, saveMember, unlinkMember } from "@/app/actions";
-import { FREQUENCIES, formatDate, formatDay } from "@/lib/dates";
+import { FREQUENCIES, formatDate, formatDay, formatInstant } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Expense, Ledger, Member } from "@/server/ledgers";
 import { Balance } from "./balance";
@@ -110,6 +110,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
             </ul>
           )}
           {ledger.canEdit && <button className="button quiet" onClick={() => setSheet({ kind: "recurring" })}>Agregar pago periódico</button>}
+          <Link className="link" href={`/cuentas/${ledger.id}/actividad`}>Ver quién ha hecho cambios</Link>
         </section>
 
         <div className="side stack">
@@ -140,7 +141,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
                 </li>
               ))}
             </ul>
-            {ledger.inviteCode && <InviteButton code={ledger.inviteCode} ledgerName={ledger.name} />}
+            {ledger.canEdit && <InviteButton ledgerId={ledger.id} ledgerName={ledger.name} code={ledger.inviteCode} expires={formatInstant(ledger.inviteExpiresAt)} />}
             {ledger.canEdit && <button className="button quiet" onClick={() => setSheet({ kind: "member" })}>Agregar persona</button>}
           </section>
         </div>

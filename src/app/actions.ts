@@ -3,35 +3,42 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { UserError } from "@/lib/errors";
-import { PAYMENT_TYPES, isInPerson, type PaymentType } from "@/lib/payment-types";
+import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/lib/payment-types";
 import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
 import { readTheme } from "@/lib/theme";
+import * as accounts from "@/server/accounts";
 import { checkLogin, registerUser, type User } from "@/server/auth";
 import { getDb, type Db } from "@/server/db";
 import * as groups from "@/server/groups";
 import * as invites from "@/server/invites";
 import * as ledgers from "@/server/ledgers";
+import { spend } from "@/server/limits";
+import { canSendMail } from "@/server/mail";
 import * as methods from "@/server/payment-methods";
 import { readReceipt } from "@/server/receipts";
 import * as recurring from "@/server/recurring";
-import { endSession, requireUser, startSession } from "@/server/session";
+import { clientIp, currentUser, endSession, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
 export type AuthState = Result & { name?: string; email?: string };
+/** `done` is what to tell the person. */
+export type MailState = Result & { done?: string };
 
-/** Where to go after signing in: only back to an invitation, never to an address someone else chose. */
+/** Where to go after signing in: only back to an invitation or a confirmation, never to an address someone else chose. */
 const nextPath = (form: FormData) => {
   const next = String(form.get("next") ?? "");
-  return /^\/unirse\/[0-9a-f]{32}$/.test(next) ? next : "/";
+  return /^\/unirse\/[0-9a-f]{32}$|^\/confirmar\/[\w-]{43}(\?next=%2Funirse%2F[0-9a-f]{32})?$/.test(next) ? next : "/";
 };
 
 const id = z.uuid("Algo no coincide. Recarga la página.");
 const label = (what: string, length = 60) =>
   z.string().trim().min(1, `Escribe ${what}.`).max(length, `Usa máximo ${length} caracteres.`);
 const email = z.string().trim().max(254).pipe(z.email("Revisa el correo."));
+const newPassword = z.string().min(8, "Usa al menos 8 caracteres en la contraseña.").max(200, "La contraseña es demasiado larga.");
 const expenseInput = z.object({
   title: label("el concepto", 100),
   amount: z.number().int().min(1, "Escribe el valor.").max(MAX_AMOUNT, "El valor es demasiado grande."),
@@ -63,12 +70,16 @@ export async function register(_: AuthState, form: FormData): Promise<AuthState>
   const values = { name: String(form.get("name") ?? ""), email: String(form.get("email") ?? "") };
   const result = await attempt(async () => {
     const input = z.object({
-      name: label("tu nombre"), email,
-      password: z.string().min(8, "Usa al menos 8 caracteres en la contraseña.").max(200, "La contraseña es demasiado larga."),
+      name: label("tu nombre"), email, password: newPassword,
     }).parse({ ...values, password: form.get("password") });
-    await startSession((await registerUser(await getDb(), input)).id);
+    const db = await getDb();
+    const user = await registerUser(db, input, await clientIp());
+    await startSession(user.id);
+    // The page that waits for the confirmation can send it again if this fails.
+    after(() => accounts.sendVerification(db, user, nextPath(form)).catch((error) => console.error("No se pudo enviar la confirmación:", error)));
   });
   if (result.error) return { ...values, ...result };
+  if (canSendMail()) redirect(verifyPath(nextPath(form)));
   redirect(nextPath(form));
 }
 
@@ -77,10 +88,56 @@ export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
   const result = await attempt(async () => {
     const input = z.object({ email, password: z.string().min(1, "Escribe tu contraseña.").max(200) })
       .parse({ ...values, password: form.get("password") });
-    await startSession((await checkLogin(await getDb(), input)).id);
+    await startSession((await checkLogin(await getDb(), input, await clientIp())).id);
   });
   if (result.error) return { ...values, ...result };
   redirect(nextPath(form));
+}
+
+const verifyPath = (next: string) => (next === "/" ? "/verificar" : `/verificar?next=${encodeURIComponent(next)}`);
+
+/** For whoever waits for the email that confirms their address. */
+export async function resendVerification(_: MailState, form: FormData): Promise<MailState> {
+  const user = (await currentUser()) ?? redirect("/entrar");
+  const result = await attempt(async () => {
+    try {
+      await accounts.sendVerification(await getDb(), user, nextPath(form));
+    } catch (error) {
+      if (error instanceof UserError) throw error;
+      console.error("No se pudo enviar la confirmación:", error);
+      throw new UserError("No pudimos enviar el correo. Vuelve a intentarlo en unos minutos.");
+    }
+  });
+  return result.error ? result : { done: "Listo, te enviamos otro correo." };
+}
+
+/** The link only opens a page with a button, because some mail programs open links by themselves. */
+export async function confirmEmail(token: string, _: Result, form: FormData): Promise<Result> {
+  const result = await attempt(async () => {
+    const user = (await currentUser()) ?? redirect("/entrar");
+    await accounts.confirmEmail(await getDb(), user, z.string().max(100).parse(token));
+  });
+  if (result.error) return result;
+  redirect(nextPath(form));
+}
+
+export async function requestReset(_: MailState, form: FormData): Promise<MailState> {
+  const result = await attempt(async () => {
+    if (!canSendMail()) throw new UserError("Todavía no podemos enviar correos.");
+    const send = await accounts.requestReset(await getDb(), email.parse(String(form.get("email") ?? "")), await clientIp());
+    // Sent after answering, so that the time it takes does not tell whether somebody uses that email.
+    after(() => send().catch((error) => console.error("No se pudo enviar el cambio de contraseña:", error)));
+  });
+  return result.error ? result : { done: "Si hay un usuario con ese correo, le llegará un enlace en unos minutos. Revisa también el correo no deseado." };
+}
+
+export async function resetPassword(token: string, _: Result, form: FormData): Promise<Result> {
+  const result = await attempt(async () => {
+    const password = newPassword.parse(form.get("password"));
+    await startSession(await accounts.resetPassword(await getDb(), z.string().max(100).parse(token), password));
+  });
+  if (result.error) return result;
+  redirect("/");
 }
 
 export async function logOut(): Promise<void> {
@@ -93,13 +150,19 @@ export async function setTheme(theme: string): Promise<void> {
   refresh();
 }
 
+const DAY = 24 * 60;
+const limitLedgers = (db: Db, user: User) =>
+  spend(db, [{ key: `cuentas:${user.id}`, max: 40, minutes: DAY }], "Hoy ya creaste muchas cuentas. Vuelve a intentarlo mañana.");
+
 export async function createLedger(name: string, people: string[], groupId: string | null): Promise<Result> {
   const user = await requireUser();
   let ledgerId = "";
   const result = await attempt(async () => {
     const input = z.object({ name: label("el nombre de la cuenta"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable() })
       .parse({ name, people, groupId });
-    ledgerId = await ledgers.createLedger(await getDb(), user, input);
+    const db = await getDb();
+    await limitLedgers(db, user);
+    ledgerId = await ledgers.createLedger(db, user, input);
   });
   if (result.error) return result;
   redirect(`/cuentas/${ledgerId}`);
@@ -138,8 +201,10 @@ export async function saveExpense(
 ): Promise<Result> {
   return change(async (db, user) => {
     const valid = expenseInput.parse(input);
+    await spend(db, [{ key: `gastos:${user.id}`, max: 500, minutes: DAY }], "Hoy ya hiciste muchos cambios. Vuelve a intentarlo mañana.");
     const file = receiptChange instanceof FormData ? receiptChange.get("receipt") : null;
     const receipt = file instanceof File ? await readReceipt(file) : receiptChange === "remove" ? null : undefined;
+    if (receipt) await spend(db, [{ key: `soportes:${user.id}`, max: 40, minutes: DAY }], "Hoy ya subiste muchos soportes. Guarda el gasto sin soporte y agrégalo mañana.");
     return expenseId
       ? ledgers.updateExpense(db, user, id.parse(ledgerId), id.parse(expenseId), valid, receipt)
       : ledgers.addExpense(db, user, id.parse(ledgerId), valid, receipt);
@@ -214,6 +279,10 @@ export async function renewInvite(ledgerId: string): Promise<Result> {
   return change((db, user) => invites.renewInvite(db, user, id.parse(ledgerId)));
 }
 
+export async function replaceExpiredInvite(ledgerId: string): Promise<Result> {
+  return change((db, user) => invites.replaceExpiredInvite(db, user, id.parse(ledgerId)));
+}
+
 export async function unlinkMember(ledgerId: string, memberId: string): Promise<Result> {
   return change((db, user) => invites.unlinkMember(db, user, id.parse(ledgerId), id.parse(memberId)));
 }
@@ -221,6 +290,9 @@ export async function unlinkMember(ledgerId: string, memberId: string): Promise<
 export async function addPaymentMethod(type: PaymentType, detail: string): Promise<Result> {
   return change((db, user) => {
     const input = z.object({ type: z.enum(PAYMENT_TYPES), detail: z.string().trim().max(200, "Usa máximo 200 caracteres.") }).parse({ type, detail });
+    if (input.type !== "Enlace de pago" && hasCardNumber(input.detail)) {
+      throw new UserError("Eso parece el número de una tarjeta. No lo guardes aquí: para pagarte no hace falta.");
+    }
     if (!input.detail && !isInPerson(input.type)) throw new UserError("Escribe el dato para pagarte.");
     return methods.addMethod(db, user, input);
   });
@@ -256,6 +328,7 @@ export async function createRecurringLedger(people: string[], input: Omit<Recurr
   return change(async (db, user) => {
     const names = z.array(label("los nombres")).min(1, "Escribe con quién lo compartes.").max(50, "Máximo 50 personas.").parse(people);
     const valid = recurringInput.omit({ payerId: true, participantIds: true }).parse(input);
+    await limitLedgers(db, user);
     await db.transaction(async (tx) => {
       const ledgerId = await ledgers.createLedger(tx, user, { name: valid.title.slice(0, 60), people: names });
       const memberIds = (await ledgers.getLedger(tx, user, ledgerId))!.members.map((m) => m.id);

@@ -1,7 +1,8 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { mustVerify } from "./accounts";
 import { createSession, deleteSession, findSessionUser, type User } from "./auth";
 import { getDb } from "./db";
 
@@ -13,7 +14,14 @@ export const currentUser = cache(async (): Promise<User | null> => {
 });
 
 export async function requireUser(): Promise<User> {
-  return (await currentUser()) ?? redirect("/entrar");
+  const user = (await currentUser()) ?? redirect("/entrar");
+  if (mustVerify(user)) redirect("/verificar");
+  return user;
+}
+
+/** Railway's proxy says where a request comes from. Nobody says so on a person's own computer. */
+export async function clientIp(): Promise<string | null> {
+  return (await headers()).get("x-real-ip")?.slice(0, 60) ?? null;
 }
 
 export async function startSession(userId: string): Promise<void> {
