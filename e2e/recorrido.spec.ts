@@ -43,7 +43,7 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(page.getByText("Laura te paga")).toBeVisible();
 
-  await page.getByRole("link", { name: "Inicio" }).click();
+  await page.getByRole("link", { name: "QUITT" }).click();
   await expect(page.getByText("A tu favor")).toBeVisible();
   await shot("inicio");
 

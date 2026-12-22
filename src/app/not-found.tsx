@@ -6,7 +6,7 @@ export default function NotFound() {
       <div className="stack">
         <h1>No encontramos esta página</h1>
         <p className="secondary">Puede que la cuenta se haya eliminado o que no tengas acceso.</p>
-        <Link className="button" href="/">Ir al inicio</Link>
+        <Link className="button" href="/">Ir a QUITT</Link>
       </div>
     </main>
   );

@@ -79,7 +79,7 @@ test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, i
   await shot(page, "grupo-resuelto");
   await page.goto(groupUrl);
   await expect(page.getByText("En cero", { exact: true })).toHaveCount(2);
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await page.getByRole("link", { name: "QUITT" }).first().click();
   await expect(page.getByText("Estás en cero")).toBeVisible();
   await shot(page, "inicio-grupos");
   await laura.context().close();

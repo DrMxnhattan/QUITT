@@ -17,7 +17,7 @@ export default async function HomePage() {
   return (
     <div className="stack">
       <div className="bar">
-        <h1>Inicio</h1>
+        <h1>QUITT</h1>
         <div className="actions"><NewGroup /><NewLedger groups={groups.map(({ id, name }) => ({ id, name }))} /></div>
       </div>
       {user.secretHint === null && !canSendMail() && (

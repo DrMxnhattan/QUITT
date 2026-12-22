@@ -16,7 +16,7 @@ export default async function LedgerPage({ params }: Props) {
   const group = groups.find((g) => g.id === ledger.groupId);
   return (
     <div className="stack">
-      <Link className="back" href={group ? `/grupos/${group.id}` : "/"}><Icon name="back" />{group?.name ?? "Inicio"}</Link>
+      <Link className="back" href={group ? `/grupos/${group.id}` : "/"}><Icon name="back" />{group?.name ?? "QUITT"}</Link>
       <LedgerView key={ledger.id} ledger={ledger} myId={myId} isOwner={ledger.ownerId === user.id} groups={groups} today={today()} />
     </div>
   );

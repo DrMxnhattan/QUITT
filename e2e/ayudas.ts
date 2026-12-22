@@ -14,7 +14,7 @@ export async function register(page: Page, name: string) {
   await page.goto("/registro");
   const email = await fillRegistration(page, name);
   await page.getByRole("link", { name: "Ahora no" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QUITT" })).toBeVisible();
   return email;
 }
 

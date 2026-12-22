@@ -29,7 +29,7 @@ export default async function GroupPage({ params }: Props) {
 
   return (
     <div className="stack">
-      <Link className="back" href="/"><Icon name="back" />Inicio</Link>
+      <Link className="back" href="/"><Icon name="back" />QUITT</Link>
       <div>
         <h1>{group.name}</h1>
         <p className="secondary">{new Intl.ListFormat("es").format(group.people.map((p) => p.name))}</p>

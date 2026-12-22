@@ -8,7 +8,7 @@ test("volver a entrar con la palabra secreta", async ({ page, browser }, info) =
 
   // Whoever leaves it for later still sees the reminder.
   await page.getByRole("link", { name: "Ahora no" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QUITT" })).toBeVisible();
   await shot("palabra-aviso");
   await page.getByRole("link", { name: "Elegirla" }).click();
   await page.getByLabel("Palabra secreta").fill("Firulais");
@@ -18,7 +18,7 @@ test("volver a entrar con la palabra secreta", async ({ page, browser }, info) =
   await page.getByLabel("Pista").fill("Mi primer perro");
   await shot("palabra-elegir");
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QUITT" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Elige tu palabra secreta" })).toHaveCount(0);
   await page.goto("/mi-cuenta");
   await expect(page.getByText("Tu pista: Mi primer perro")).toBeVisible();
@@ -42,7 +42,7 @@ test("volver a entrar con la palabra secreta", async ({ page, browser }, info) =
   await other.getByLabel("Palabra secreta").fill("firuláis");
   await other.getByLabel("Contraseña nueva").fill("clave-nueva-2");
   await other.getByRole("button", { name: "Guardar y entrar" }).click();
-  await expect(other.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "QUITT" })).toBeVisible();
 
   // The first browser was signed out.
   await page.goto("/mi-cuenta");

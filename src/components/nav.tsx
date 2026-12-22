@@ -11,8 +11,7 @@ export function Nav({ groups, ledgers, notices }: { groups: Entry[]; ledgers: En
   const inLedgers = path === "/" || path.startsWith("/cuentas/") || path.startsWith("/grupos/");
   return (
     <nav className="nav" aria-label="Principal">
-      <div className="brand only-wide">QUITT</div>
-      <Link className="nav-link" href="/" aria-current={inLedgers ? "page" : undefined}><Icon name="home" />Inicio</Link>
+      <Link className="nav-link" href="/" aria-current={inLedgers ? "page" : undefined}><Icon name="home" />QUITT</Link>
       <Link className="nav-link" href="/periodicos" aria-current={path === "/periodicos" ? "page" : undefined}>
         <Icon name="repeat" />Periódicos
         {notices > 0 && <span className="badge"><span aria-hidden="true">{notices}</span><span className="hidden">, {notices === 1 ? "1 aviso" : `${notices} avisos`}</span></span>}

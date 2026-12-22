@@ -37,7 +37,7 @@ test("confirmar el correo y recuperar la contraseña", async ({ page, browser },
 
   await page.goto(link);
   await page.getByRole("button", { name: "Confirmar mi correo" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QUITT" })).toBeVisible();
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "Este enlace ya no sirve" })).toBeVisible();
 
@@ -52,7 +52,7 @@ test("confirmar el correo y recuperar la contraseña", async ({ page, browser },
   await other.getByLabel("Contraseña nueva").fill("clave-nueva-2");
   await other.screenshot({ path: `test-results/pantallas/${info.project.name}-restablecer.png` });
   await other.getByRole("button", { name: "Guardar y entrar" }).click();
-  await expect(other.getByRole("heading", { name: "Inicio" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "QUITT" })).toBeVisible();
 
   // The first browser had a session with the old password.
   await page.goto("/");

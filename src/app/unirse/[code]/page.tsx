@@ -20,7 +20,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
         <div className="stack">
           <h1>Este enlace ya no sirve</h1>
           <p className="secondary">Pídele uno nuevo a quien te invitó.</p>
-          <Link className="button" href="/">Ir al inicio</Link>
+          <Link className="button" href="/">Ir a QUITT</Link>
         </div>
       </main>
     );

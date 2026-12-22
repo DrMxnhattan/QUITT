@@ -24,7 +24,7 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
   await expect(card.getByText("Pagó $ 10.000")).toBeVisible();
   await shot("periodicos");
 
-  await page.getByRole("link", { name: "Inicio" }).click();
+  await page.getByRole("link", { name: "QUITT" }).click();
   await expect(page.getByRole("heading", { name: "Avisos" })).toBeVisible();
   await shot("avisos");
   await page.getByRole("link", { name: /Periódicos/ }).click();
