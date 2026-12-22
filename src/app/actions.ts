@@ -183,13 +183,13 @@ export async function setTheme(theme: string): Promise<void> {
 
 const DAY = 24 * 60;
 const limitLedgers = (db: Db, user: User) =>
-  spend(db, [{ key: `cuentas:${user.id}`, max: 40, minutes: DAY }], "Hoy ya creaste muchas cuentas. Vuelve a intentarlo mañana.");
+  spend(db, [{ key: `cuentas:${user.id}`, max: 40, minutes: DAY }], "Hoy ya creaste muchos quitts. Vuelve a intentarlo mañana.");
 
 export async function createLedger(name: string, people: string[], groupId: string | null): Promise<Result> {
   const user = await requireUser();
   let ledgerId = "";
   const result = await attempt(async () => {
-    const input = z.object({ name: label("el nombre de la cuenta"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable() })
+    const input = z.object({ name: label("el nombre del quitt"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable() })
       .parse({ name, people, groupId });
     const db = await getDb();
     await limitLedgers(db, user);
@@ -201,7 +201,7 @@ export async function createLedger(name: string, people: string[], groupId: stri
 
 export async function updateLedger(ledgerId: string, name: string, groupId: string | null): Promise<Result> {
   return change((db, user) => ledgers.updateLedger(db, user, id.parse(ledgerId), {
-    name: label("el nombre de la cuenta").parse(name), groupId: id.nullable().parse(groupId),
+    name: label("el nombre del quitt").parse(name), groupId: id.nullable().parse(groupId),
   }));
 }
 

@@ -57,7 +57,7 @@ export const groups = pgTable("groups", {
   createdAt: createdAt(),
 });
 
-/** What the interface calls a "cuenta". */
+/** What the interface calls a "quitt". */
 export const ledgers = pgTable("ledgers", {
   id: id(),
   name: text("name").notNull(),

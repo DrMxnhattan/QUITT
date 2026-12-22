@@ -71,9 +71,9 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
       </div>
       {!fixedLedger && ledgers.length > 0 && (
         <fieldset className="field">
-          <legend>¿En qué cuenta va?</legend>
+          <legend>¿En qué quitt va?</legend>
           <div className="chips">
-            <label className="chip"><input type="radio" name="ledger" checked={!ledger} onChange={() => pickLedger()} />Cuenta nueva</label>
+            <label className="chip"><input type="radio" name="ledger" checked={!ledger} onChange={() => pickLedger()} />Quitt nuevo</label>
             {ledgers.map((l) => (
               <label key={l.id} className="chip"><input type="radio" name="ledger" checked={ledgerId === l.id} onChange={() => pickLedger(l)} />{l.name}</label>
             ))}

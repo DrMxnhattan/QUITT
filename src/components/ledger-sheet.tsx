@@ -12,10 +12,10 @@ export function LedgerSheet({ ledger, groups, onClose }: Props) {
   const [name, setName] = useState(ledger.name);
   const [groupId, setGroupId] = useState(ledger.groupId);
   return (
-    <Sheet title="Editar cuenta" onClose={onClose} onSubmit={() => updateLedger(ledger.id, name, groupId)}
+    <Sheet title="Editar quitt" onClose={onClose} onSubmit={() => updateLedger(ledger.id, name, groupId)}
       extras={[
         { label: "Cambiar el enlace de invitación", confirm: "El enlace anterior dejará de servir. Toca otra vez", run: () => renewInvite(ledger.id) },
-        { label: "Eliminar cuenta", confirm: "Se borrarán todos sus gastos. Toca otra vez", run: () => deleteLedger(ledger.id) },
+        { label: "Eliminar quitt", confirm: "Se borrarán todos sus gastos. Toca otra vez", run: () => deleteLedger(ledger.id) },
       ]}>
       <div className="field">
         <label htmlFor="edit-ledger-name">Nombre</label>

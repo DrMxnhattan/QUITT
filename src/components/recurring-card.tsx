@@ -39,7 +39,7 @@ export function RecurringCard({ item, ledger, today, payOptions }: Props) {
       <div className="part section">
         <div className="bar"><h2>{item.title}</h2><span className="money">{formatMoney(item.amount)}</span></div>
         <p className="secondary">
-          {FREQUENCIES[item.frequency]}. Se cobra {dueWord(daysBetween(today, item.nextDue), item.nextDue)}, en la cuenta <Link className="positive" href={`/cuentas/${ledger.id}`}>{ledger.name}</Link>.
+          {FREQUENCIES[item.frequency]}. Se cobra {dueWord(daysBetween(today, item.nextDue), item.nextDue)}, en el quitt <Link className="positive" href={`/cuentas/${ledger.id}`}>{ledger.name}</Link>.
         </p>
         <p className={`pill${waiting.length ? "" : " done"}`}>{waiting.length ? `Por pagar: ${list}` : "Nadie debe nada de este cobro"}</p>
       </div>

@@ -127,7 +127,7 @@ export async function closeGroup(db: Db, user: User, groupId: string): Promise<v
     if (group.plan.length > 0) throw new UserError("Todavía faltan transferencias en este grupo.");
     if (!group.ledgers.some((ledger) => ledger.plan.length > 0)) return;
     await settle(tx, group);
-    await noteInGroup(tx, user, group, `dejó en cero las cuentas del grupo «${group.name}»`);
+    await noteInGroup(tx, user, group, `dejó en cero los quitts del grupo «${group.name}»`);
   });
 }
 

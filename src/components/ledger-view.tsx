@@ -31,8 +31,8 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
 
   const memberExtras = (member?: Member): Extra[] => {
     if (!member || member.userId === ledger.ownerId) return [];
-    const remove = { label: "Quitar de la cuenta", confirm: "Toca otra vez para quitarla", run: () => removeMember(ledger.id, member.id) };
-    const unlink = { label: "Desasociar su usuario", confirm: "Dejará de ver la cuenta. Toca otra vez", run: () => unlinkMember(ledger.id, member.id) };
+    const remove = { label: "Quitar del quitt", confirm: "Toca otra vez para quitarla", run: () => removeMember(ledger.id, member.id) };
+    const unlink = { label: "Desasociar su usuario", confirm: "Dejará de ver el quitt. Toca otra vez", run: () => unlinkMember(ledger.id, member.id) };
     return isOwner && member.userId ? [unlink, remove] : [remove];
   };
 
@@ -47,7 +47,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
         <div>
           <h1>{ledger.name}</h1>
           <p className="secondary">{people} {people === 1 ? "persona" : "personas"}, {formatMoney(spent)} en gastos</p>
-          {isOwner && <button className="link" onClick={() => setSheet({ kind: "ledger" })}>Editar cuenta</button>}
+          {isOwner && <button className="link" onClick={() => setSheet({ kind: "ledger" })}>Editar quitt</button>}
         </div>
         <div className="actions">
           <Link className="button quiet" href={`/cuentas/${ledger.id}/resolver`}>Resolver</Link>
@@ -55,7 +55,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
         </div>
       </div>
 
-      {!ledger.canEdit && <p className="card padded secondary">No participas en esta cuenta. La ves porque es del mismo grupo.</p>}
+      {!ledger.canEdit && <p className="card padded secondary">No participas en este quitt. Lo ves porque es del mismo grupo.</p>}
 
       <div className="segments only-phone" role="group" aria-label="Qué ver">
         {(Object.keys(TABS) as Tab[]).map((key) => (

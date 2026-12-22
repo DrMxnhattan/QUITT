@@ -21,7 +21,7 @@ export function Nav({ groups, ledgers, notices }: { groups: Entry[]; ledgers: En
       {groups.map((group) => (
         <Link key={group.id} className="nav-link only-wide" href={`/grupos/${group.id}`}>{group.name}</Link>
       ))}
-      {ledgers.length > 0 && <div className="nav-title secondary only-wide">Cuentas</div>}
+      {ledgers.length > 0 && <div className="nav-title secondary only-wide">Quitts</div>}
       {ledgers.map((ledger) => (
         <Link key={ledger.id} className="nav-link only-wide" href={`/cuentas/${ledger.id}`}>{ledger.name}</Link>
       ))}

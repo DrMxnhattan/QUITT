@@ -12,7 +12,7 @@ export function GroupPicker({ groups, value, onChange }: Props) {
           </label>
         ))}
       </div>
-      <p className="secondary">Quien participa en una cuenta del grupo puede ver todas.</p>
+      <p className="secondary">Quien participa en un quitt del grupo puede ver todos.</p>
     </fieldset>
   );
 }

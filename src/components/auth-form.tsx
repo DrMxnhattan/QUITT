@@ -12,7 +12,7 @@ export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: s
       <div className="stack">
         <div>
           <p className="secondary">QUITT</p>
-          <h1>{isNew ? "Crea tu usuario" : "Entra a tus cuentas"}</h1>
+          <h1>{isNew ? "Crea tu usuario" : "Entra a tus quitts"}</h1>
         </div>
         <form action={action}>
           {next && <input type="hidden" name="next" value={next} />}

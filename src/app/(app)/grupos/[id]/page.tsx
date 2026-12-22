@@ -46,9 +46,9 @@ export default async function GroupPage({ params }: Props) {
         </section>
       )}
       <section className="section">
-        <div className="bar"><h2>Cuentas</h2><NewLedger label="Agregar cuenta" groups={(await myGroups()).map(({ id, name }) => ({ id, name }))} groupId={group.id} /></div>
+        <div className="bar"><h2>Quitts</h2><NewLedger label="Agregar quitt" groups={(await myGroups()).map(({ id, name }) => ({ id, name }))} groupId={group.id} /></div>
         {ledgers.length > 0 ? <LedgerList ledgers={ledgers} /> : (
-          <p className="card padded secondary">Este grupo está vacío. Agrega una cuenta nueva, o abre una que ya tengas y elige este grupo en «Editar cuenta».</p>
+          <p className="card padded secondary">Este grupo está vacío. Agrega un quitt nuevo, o abre uno que ya tengas y elige este grupo en «Editar quitt».</p>
         )}
       </section>
       {ledgers.length > 0 && (

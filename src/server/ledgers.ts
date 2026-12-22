@@ -40,7 +40,7 @@ export type Ledger = {
 export type ReceiptChange = ReceiptFile | null | undefined;
 export type ExpenseInput = { title: string; amount: number; payerId: string; participantIds: string[]; spentOn: string };
 
-const NOT_FOUND = "No encontramos esa cuenta.";
+const NOT_FOUND = "No encontramos ese quitt.";
 
 /** The owner, and people whose name is linked to their user. */
 const takesPart = (db: Db, userId: string) => or(
@@ -118,13 +118,13 @@ export function change<T>(db: Db, user: User, ledgerId: string, run: (tx: Db, le
     await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for("update");
     const ledger = await getLedger(tx, user, ledgerId);
     if (!ledger) throw new UserError(NOT_FOUND);
-    if (!ledger.canEdit) throw new UserError("Solo quienes participan en esta cuenta pueden cambiarla.");
+    if (!ledger.canEdit) throw new UserError("Solo quienes participan en este quitt pueden cambiarlo.");
     return run(tx, ledger);
   });
 }
 
 export function onlyOwner(ledger: { ownerId: string }, user: User): void {
-  if (ledger.ownerId !== user.id) throw new UserError("Solo quien creó la cuenta puede hacer este cambio.");
+  if (ledger.ownerId !== user.id) throw new UserError("Solo quien creó el quitt puede hacer este cambio.");
 }
 
 export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -148,7 +148,7 @@ async function requireNoGroupHistory(tx: Db, ledger: Ledger): Promise<void> {
   const settled = await tx.select({ id: adjustments.id }).from(adjustments)
     .where(and(eq(adjustments.ledgerId, ledger.id), sql`${adjustments.settlementId} is not null`)).limit(1);
   const open = ledger.groupId ? await openGroupPayments(tx, ledger.groupId) : [];
-  if (settled.length || open.length) throw new UserError("Esta cuenta ya tiene pagos hechos con el grupo. Deshazlos primero.");
+  if (settled.length || open.length) throw new UserError("Este quitt ya tiene pagos hechos con el grupo. Deshazlos primero.");
 }
 
 /**
@@ -177,7 +177,7 @@ export async function moveLedger(db: Db, user: User, ledgerId: string, groupId: 
       if (ledger.groupId === groupId) return;
       await requireNoGroupHistory(inner, ledger);
       await inner.update(ledgers).set({ groupId }).where(eq(ledgers.id, ledgerId));
-      await note(inner, user, ledgerId, groupId ? "pasó la cuenta a otro grupo" : "sacó la cuenta de su grupo");
+      await note(inner, user, ledgerId, groupId ? "pasó el quitt a otro grupo" : "sacó el quitt de su grupo");
       if (groupId) await linkNamesInGroup(inner, groupId);
     });
   });
@@ -193,7 +193,7 @@ export async function createLedger(db: Db, user: User, input: { name: string; pe
     const ledgerId = ledger!.id;
     await tx.insert(members).values(names.map((name, position) => ({ ledgerId, name, position, userId: position === 0 ? user.id : null })));
     if (groupId) await linkNamesInGroup(tx, groupId);
-    await note(tx, user, ledgerId, "creó la cuenta");
+    await note(tx, user, ledgerId, "creó el quitt");
     return ledgerId;
   });
 }
@@ -203,7 +203,7 @@ export async function renameLedger(db: Db, user: User, ledgerId: string, name: s
     onlyOwner(ledger, user);
     if (name === ledger.name) return;
     await tx.update(ledgers).set({ name }).where(eq(ledgers.id, ledgerId));
-    await note(tx, user, ledgerId, `le cambió el nombre a la cuenta: antes era «${ledger.name}»`);
+    await note(tx, user, ledgerId, `le cambió el nombre al quitt: antes era «${ledger.name}»`);
   });
 }
 
@@ -245,7 +245,7 @@ export async function removeMember(db: Db, user: User, ledgerId: string, memberI
   await change(db, user, ledgerId, async (tx, ledger) => {
     requireMembers(ledger, [memberId]);
     if (ledger.members.find((m) => m.id === memberId)?.userId === ledger.ownerId) {
-      throw new UserError("No se puede quitar a quien creó la cuenta.");
+      throw new UserError("No se puede quitar a quien creó el quitt.");
     }
     const used = ledger.expenses.some((e) => e.payerId === memberId || e.shares.some((s) => s.memberId === memberId))
       || ledger.payments.some((p) => p.from === memberId || p.to === memberId)
@@ -267,7 +267,7 @@ export async function updateLedger(db: Db, user: User, ledgerId: string, input: 
 }
 
 export function requireMembers(ledger: Ledger, ids: string[]): void {
-  if (!ids.every((id) => ledger.members.some((m) => m.id === id))) throw new UserError("Esa persona no está en la cuenta.");
+  if (!ids.every((id) => ledger.members.some((m) => m.id === id))) throw new UserError("Esa persona no está en el quitt.");
 }
 
 /** Keeps the ledger's own order, so the leftover pesos of a split always go to the same people. */

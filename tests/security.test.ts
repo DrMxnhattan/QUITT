@@ -201,7 +201,7 @@ describe("ledgers", () => {
       "eliminó el gasto «Cena» de $ 100.000, que pagó Leo el 22 de dic de 2026 para manuel y Leo",
       "cambió el gasto «Cena»: el valor pasó de $ 90.000 a $ 100.000; quien paga pasó de manuel a Leo",
       "agregó el gasto «Cena» de $ 90.000, que pagó manuel el 22 de dic de 2026 para manuel y Leo",
-      "creó la cuenta",
+      "creó el quitt",
     ]);
   });
 });

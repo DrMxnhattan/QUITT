@@ -26,14 +26,14 @@ export default async function SettlePage({ params }: { params: Promise<{ id: str
       {group && plan.length > 0 && (
         <section className="card padded section">
           <p>{groupStarted
-            ? `Ya hay pagos hechos con el grupo ${group.name}. Termina de resolverla desde allí.`
-            : `Esta cuenta es del grupo ${group.name}. Resolver el grupo completo puede necesitar menos transferencias.`}</p>
+            ? `Ya hay pagos hechos con el grupo ${group.name}. Termina de resolverlo desde allí.`
+            : `Este quitt es del grupo ${group.name}. Resolver el grupo completo puede necesitar menos transferencias.`}</p>
           <Link className="button quiet" href={`/grupos/${group.id}/resolver`}>Ir al grupo</Link>
         </section>
       )}
       {plan.length === 0 && (
         <AllSettled title={ledger.expenses.length === 0 ? "Aún no hay gastos" : "Todos están en cero"}>
-          <p className="secondary">{ledger.expenses.length === 0 ? "Cuando registres gastos, aquí verás quién le paga a quién." : "La cuenta está resuelta."}</p>
+          <p className="secondary">{ledger.expenses.length === 0 ? "Cuando registres gastos, aquí verás quién le paga a quién." : "El quitt está resuelto."}</p>
         </AllSettled>
       )}
       {!groupStarted && (

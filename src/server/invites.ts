@@ -78,7 +78,7 @@ export async function unlinkMember(db: Db, user: User, ledgerId: string, memberI
     const userId = ledger.members.find((m) => m.id === memberId)?.userId;
     if (!userId) return;
     const linked = ledger.groupId ? await tx.select().from(ledgers).where(eq(ledgers.groupId, ledger.groupId)) : [ledger];
-    if (linked.some((l) => l.ownerId === userId)) throw new UserError("Esa persona creó una cuenta, así que no se puede desasociar.");
+    if (linked.some((l) => l.ownerId === userId)) throw new UserError("Esa persona creó un quitt, así que no se puede desasociar.");
     await tx.update(members).set({ userId: null })
       .where(and(eq(members.userId, userId), inArray(members.ledgerId, linked.map((l) => l.id))));
     await note(tx, user, ledgerId, `desasoció el usuario de ${nameOf(ledger, memberId)}`);

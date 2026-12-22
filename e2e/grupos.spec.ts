@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { addExpense, fillRegistration, register } from "./ayudas";
 
-test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, isMobile, browser }, info) => {
+test("agrupar quitts, invitar por enlace y resolver el grupo", async ({ page, isMobile, browser }, info) => {
   const shot = (p: typeof page, name: string) => p.screenshot({ path: `test-results/pantallas/${info.project.name}-${name}.png`, fullPage: true });
   await register(page, "Manuel");
   await page.getByRole("button", { name: "Nuevo grupo" }).click();
@@ -15,8 +15,8 @@ test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, i
     ["Comidas", "Laura, Andrés", "Cena", "120000", "Yo"],
   ] as const) {
     await page.goto(groupUrl);
-    await page.getByRole("button", { name: "Agregar cuenta" }).click();
-    await page.getByLabel("Nombre de la cuenta").fill(name);
+    await page.getByRole("button", { name: "Agregar quitt" }).click();
+    await page.getByLabel("Nombre del quitt").fill(name);
     await page.getByLabel("Las demás personas").fill(people);
     await expect(page.getByRole("radio", { name: "Viaje a Cartagena" })).toBeChecked();
     await page.getByRole("button", { name: "Crear" }).click();
@@ -75,27 +75,27 @@ test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, i
   await page.getByRole("button", { name: "Ya pagué" }).click();
   await expect(page.getByRole("button", { name: "Deshacer" })).toBeVisible();
   await page.getByRole("button", { name: "Marcar como pagada" }).click();
-  await expect(page.getByText("El grupo y todas sus cuentas están resueltos.")).toBeVisible();
+  await expect(page.getByText("El grupo y todos sus quitts están resueltos.")).toBeVisible();
   await shot(page, "grupo-resuelto");
   await page.goto(groupUrl);
   await expect(page.getByText("En cero", { exact: true })).toHaveCount(2);
-  await page.getByRole("link", { name: "QUITT" }).first().click();
+  await page.getByRole("link", { name: "QUITT", exact: true }).first().click();
   await expect(page.getByText("Estás en cero")).toBeVisible();
   await shot(page, "inicio-grupos");
   await laura.context().close();
 });
 
-test("mover una cuenta a un grupo", async ({ page }) => {
+test("mover un quitt a un grupo", async ({ page }) => {
   await register(page, "Manuel");
   await page.getByRole("button", { name: "Nuevo grupo" }).click();
   await page.getByRole("dialog").getByLabel("Nombre").fill("Apartamento");
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByRole("heading", { name: "Apartamento" })).toBeVisible();
   await page.goto("/");
-  await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  await page.getByLabel("Nombre de la cuenta").fill("Servicios");
+  await page.getByRole("button", { name: "Nuevo quitt" }).click();
+  await page.getByLabel("Nombre del quitt").fill("Servicios");
   await page.getByRole("button", { name: "Crear" }).click();
-  await page.getByRole("button", { name: "Editar cuenta" }).click();
+  await page.getByRole("button", { name: "Editar quitt" }).click();
   await page.getByRole("radio", { name: "Apartamento" }).check({ force: true });
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();

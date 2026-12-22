@@ -64,7 +64,7 @@ describe("ledgers", () => {
     const a = await newLedger();
     const b = await newLedger();
     await expect(ledgers.addExpense(db, owner, a.id, { title: "Cena", amount: 10, payerId: b.ids[0], participantIds: [a.ids[0]], spentOn: "2026-12-22" }))
-      .rejects.toThrow("no está en la cuenta");
+      .rejects.toThrow("no está en el quitt");
   });
 
   it("adds, edits, settles, undoes and deletes", async () => {

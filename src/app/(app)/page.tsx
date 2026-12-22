@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Balance, balanceWord } from "@/components/balance";
+import { InstallCard } from "@/components/install";
 import { LedgerList } from "@/components/ledger-list";
 import { NewGroup } from "@/components/new-group";
 import { NewLedger } from "@/components/new-ledger";
@@ -28,10 +29,11 @@ export default async function HomePage() {
         </section>
       )}
       <Notices notices={await myNotices()} />
+      <InstallCard />
       {isEmpty ? (
         <section className="card padded section">
-          <h2>Crea tu primera cuenta</h2>
-          <p className="secondary">Ponle un nombre, escribe quiénes participan y empieza a registrar gastos. Si es un viaje con varias cuentas, crea primero un grupo.</p>
+          <h2>Haz tu primer quitt</h2>
+          <p className="secondary">Un quitt es una lista de gastos compartidos. Ponle un nombre, escribe quiénes participan y empieza a registrar gastos. Si es un viaje con varios quitts, crea primero un grupo.</p>
         </section>
       ) : (
         <section className="card padded">
@@ -48,7 +50,7 @@ export default async function HomePage() {
               <Link key={group.id} className="card tile" href={`/grupos/${group.id}`}>
                 <span>
                   <span className="tile-name">{group.name}</span>
-                  <span className="secondary">{group.ledgers.length} {group.ledgers.length === 1 ? "cuenta" : "cuentas"}, {group.people.length} {group.people.length === 1 ? "persona" : "personas"}</span>
+                  <span className="secondary">{group.ledgers.length} {group.ledgers.length === 1 ? "quitt" : "quitts"}, {group.people.length} {group.people.length === 1 ? "persona" : "personas"}</span>
                 </span>
                 <span className="bar"><span className="secondary">{balanceWord(group.myBalance)}</span><Balance amount={group.myBalance} /></span>
               </Link>
@@ -57,7 +59,7 @@ export default async function HomePage() {
         </section>
       )}
       {ledgers.length > 0 && (
-        <section className="section"><h2>{groups.length > 0 ? "Cuentas sueltas" : "Cuentas"}</h2><LedgerList ledgers={ledgers} /></section>
+        <section className="section"><h2>{groups.length > 0 ? "Quitts sueltos" : "Quitts"}</h2><LedgerList ledgers={ledgers} /></section>
       )}
     </div>
   );

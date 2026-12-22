@@ -11,7 +11,7 @@ export function EditGroup({ id, name }: { id: string; name: string }) {
       <button className="link" onClick={() => setOpen(true)}>Editar grupo</button>
       {open && (
         <NameSheet title="Editar grupo" initial={name} onSave={(value) => renameGroup(id, value)} onClose={() => setOpen(false)}
-          extras={[{ label: "Eliminar grupo", confirm: "Las cuentas quedarán sueltas. Toca otra vez", run: () => deleteGroup(id) }]} />
+          extras={[{ label: "Eliminar grupo", confirm: "Los quitts quedarán sueltos. Toca otra vez", run: () => deleteGroup(id) }]} />
       )}
     </>
   );

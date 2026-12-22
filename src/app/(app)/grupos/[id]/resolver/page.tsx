@@ -17,7 +17,7 @@ export default async function SettleGroupPage({ params }: { params: Promise<{ id
   const nameOf = (key: string) => people.get(key)!.name;
   const hasExpenses = group.ledgers.some((ledger) => ledger.expenses.length > 0);
   const ledgersOpen = group.ledgers.some((ledger) => ledger.plan.length > 0);
-  const sum = group.ledgers.length === 1 ? "" : `Sumamos las ${group.ledgers.length} cuentas del grupo. `;
+  const sum = group.ledgers.length === 1 ? "" : `Sumamos los ${group.ledgers.length} quitts del grupo. `;
 
   return (
     <div className="stack narrow">
@@ -30,10 +30,10 @@ export default async function SettleGroupPage({ params }: { params: Promise<{ id
         <AllSettled title={hasExpenses ? "Todos están en cero" : "Aún no hay gastos"}>
           <p className="secondary">
             {!hasExpenses ? "Cuando registren gastos, aquí verás quién le paga a quién."
-              : ledgersOpen ? "Las cuentas se compensan entre sí, así que nadie tiene que pagar. Solo falta dejarlas en cero."
-                : "El grupo y todas sus cuentas están resueltos."}
+              : ledgersOpen ? "Los quitts se compensan entre sí, así que nadie tiene que pagar. Solo falta dejarlos en cero."
+                : "El grupo y todos sus quitts están resueltos."}
           </p>
-          {ledgersOpen && <ActionButton className="button" action={closeGroup.bind(null, group.id)}>Dejar las cuentas en cero</ActionButton>}
+          {ledgersOpen && <ActionButton className="button" action={closeGroup.bind(null, group.id)}>Dejar los quitts en cero</ActionButton>}
         </AllSettled>
       )}
       <Transfers plan={plan} me={myKey} nameOf={nameOf}
@@ -64,7 +64,7 @@ export default async function SettleGroupPage({ params }: { params: Promise<{ id
                 <span className="grow">{nameByMember.get(p.from)} le pagó a {nameByMember.get(p.to)}</span><span className="money">{formatMoney(p.amount)}</span>
               </li>
             ))}
-            {settlement.payments.length === 0 && <li className="row secondary">Las cuentas se compensaron, sin transferencias.</li>}
+            {settlement.payments.length === 0 && <li className="row secondary">Los quitts se compensaron, sin transferencias.</li>}
           </ul>
         </section>
       ))}

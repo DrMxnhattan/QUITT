@@ -15,7 +15,7 @@ export default async function ActivityPage({ params }: { params: Promise<{ id: s
       <Link className="back" href={`/cuentas/${ledger.id}`}><Icon name="back" />{ledger.name}</Link>
       <div>
         <h1>Cambios</h1>
-        <p className="secondary">Quién agregó, cambió o eliminó algo en esta cuenta. Esta lista no se puede cambiar.</p>
+        <p className="secondary">Quién agregó, cambió o eliminó algo en este quitt. Esta lista no se puede cambiar.</p>
       </div>
       {items.length === 0 ? <p className="card padded secondary">Aquí aparecerán los cambios que se hagan desde hoy.</p> : (
         <ul className="card list">

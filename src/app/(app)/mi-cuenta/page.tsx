@@ -26,7 +26,7 @@ export default async function ProfilePage() {
       <section className="section">
         <h2>Cómo me pueden pagar</h2>
         <PaymentMethods methods={methods} />
-        <p className="secondary">Solo las ve quien te debe en una cuenta o grupo, cuando va a pagarte.</p>
+        <p className="secondary">Solo las ve quien te debe en un quitt o grupo, cuando va a pagarte.</p>
       </section>
       <section className="section"><h2>Apariencia</h2><ThemePicker theme={readTheme((await cookies()).get("tema")?.value)} /></section>
       {!canSendMail() && (
@@ -38,6 +38,11 @@ export default async function ProfilePage() {
           <Link className="button quiet" href="/palabra-secreta">{user.secretHint === null ? "Elegir mi palabra secreta" : "Cambiar palabra o pista"}</Link>
         </section>
       )}
+      <section className="section">
+        <h2>Instalar la app</h2>
+        <p className="secondary">Tenla con su propio ícono en el teléfono o en el computador.</p>
+        <Link className="button quiet" href="/instalar">Instalar QUITT</Link>
+      </section>
       <form action={logOut}><button className="button danger">Cerrar sesión</button></form>
     </div>
   );

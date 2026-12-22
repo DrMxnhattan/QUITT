@@ -3,8 +3,8 @@ import { register } from "./ayudas";
 
 test("adjuntar, ver y quitar el soporte de un gasto", async ({ page, request }, info) => {
   await register(page, "Manuel");
-  await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  await page.getByLabel("Nombre de la cuenta").fill("Comidas");
+  await page.getByRole("button", { name: "Nuevo quitt" }).click();
+  await page.getByLabel("Nombre del quitt").fill("Comidas");
   await page.getByRole("button", { name: "Crear" }).click();
   await page.getByRole("button", { name: "Agregar gasto" }).click();
   const sheet = page.getByRole("dialog");

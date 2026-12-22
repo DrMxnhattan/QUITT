@@ -24,7 +24,7 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
   await expect(card.getByText("Pagó $ 10.000")).toBeVisible();
   await shot("periodicos");
 
-  await page.getByRole("link", { name: "QUITT" }).click();
+  await page.getByRole("link", { name: "QUITT", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Avisos" })).toBeVisible();
   await shot("avisos");
   await page.getByRole("link", { name: /Periódicos/ }).click();
@@ -46,10 +46,10 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
   await expect(page.getByText("Laura le pagó a Manuel")).toBeVisible();
 });
 
-test("agregar un pago periódico desde una cuenta y eliminarlo", async ({ page }) => {
+test("agregar un pago periódico desde un quitt y eliminarlo", async ({ page }) => {
   await register(page, "Manuel");
-  await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  await page.getByLabel("Nombre de la cuenta").fill("Apartamento");
+  await page.getByRole("button", { name: "Nuevo quitt" }).click();
+  await page.getByLabel("Nombre del quitt").fill("Apartamento");
   await page.getByLabel("Las demás personas").fill("Laura");
   await page.getByRole("button", { name: "Crear" }).click();
   await page.getByRole("button", { name: "Agregar pago periódico" }).click();

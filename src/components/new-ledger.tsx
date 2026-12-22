@@ -7,7 +7,7 @@ import { Sheet } from "./sheet";
 
 type Props = { groups: { id: string; name: string }[]; groupId?: string; label?: string };
 
-export function NewLedger({ groups, groupId: initialGroup, label = "Nueva cuenta" }: Props) {
+export function NewLedger({ groups, groupId: initialGroup, label = "Nuevo quitt" }: Props) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [people, setPeople] = useState("");
@@ -17,10 +17,10 @@ export function NewLedger({ groups, groupId: initialGroup, label = "Nueva cuenta
     <>
       <button className="button" onClick={start}>{label}</button>
       {open && (
-        <Sheet title="Nueva cuenta" submitLabel="Crear" onClose={() => setOpen(false)}
+        <Sheet title="Nuevo quitt" submitLabel="Crear" onClose={() => setOpen(false)}
           onSubmit={() => createLedger(name, people.split(/[,\n]/).map((p) => p.trim()).filter(Boolean), groupId)}>
           <div className="field">
-            <label htmlFor="ledger-name">Nombre de la cuenta</label>
+            <label htmlFor="ledger-name">Nombre del quitt</label>
             <input className="input" id="ledger-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="Por ejemplo, Comidas" />
           </div>
           <div className="field">

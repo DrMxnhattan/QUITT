@@ -11,7 +11,7 @@ export function NewGroup() {
       <button className="button quiet" onClick={() => setOpen(true)}>Nuevo grupo</button>
       {open && (
         <NameSheet title="Nuevo grupo" onSave={createGroup} onClose={() => setOpen(false)}
-          hint="Reúne varias cuentas, por ejemplo las de un viaje, para resolverlas juntas." />
+          hint="Reúne varios quitts, por ejemplo los de un viaje, para resolverlos juntos." />
       )}
     </>
   );

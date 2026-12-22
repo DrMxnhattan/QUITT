@@ -5,8 +5,8 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
   const shot = (name: string) => page.screenshot({ path: `test-results/pantallas/${info.project.name}-${name}.png` });
   const email = await register(page, "Manuel");
 
-  await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  await page.getByLabel("Nombre de la cuenta").fill("Comidas");
+  await page.getByRole("button", { name: "Nuevo quitt" }).click();
+  await page.getByLabel("Nombre del quitt").fill("Comidas");
   await page.getByLabel("Las demás personas").fill("Laura, Andrés");
   await page.getByRole("button", { name: "Crear" }).click();
   await expect(page.getByRole("heading", { name: "Comidas" })).toBeVisible();
@@ -43,7 +43,7 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(page.getByText("Laura te paga")).toBeVisible();
 
-  await page.getByRole("link", { name: "QUITT" }).click();
+  await page.getByRole("link", { name: "QUITT", exact: true }).click();
   await expect(page.getByText("A tu favor")).toBeVisible();
   await shot("inicio");
 
@@ -67,8 +67,8 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
 
 test("editar y eliminar", async ({ page, isMobile }, info) => {
   await register(page, "Manuel");
-  await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  await page.getByLabel("Nombre de la cuenta").fill("Mercado");
+  await page.getByRole("button", { name: "Nuevo quitt" }).click();
+  await page.getByLabel("Nombre del quitt").fill("Mercado");
   await page.getByRole("button", { name: "Crear" }).click();
 
   const sheet = page.getByRole("dialog");
@@ -106,8 +106,8 @@ test("editar y eliminar", async ({ page, isMobile }, info) => {
   await page.screenshot({ path: `test-results/pantallas/${info.project.name}-cambios.png` });
   await page.getByRole("link", { name: "Mercado" }).first().click();
 
-  await page.getByRole("button", { name: "Editar cuenta" }).click();
-  await sheet.getByRole("button", { name: "Eliminar cuenta" }).click();
+  await page.getByRole("button", { name: "Editar quitt" }).click();
+  await sheet.getByRole("button", { name: "Eliminar quitt" }).click();
   await sheet.getByRole("button", { name: "Toca otra vez" }).click();
-  await expect(page.getByRole("heading", { name: "Crea tu primera cuenta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Haz tu primer quitt" })).toBeVisible();
 });

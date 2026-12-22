@@ -15,14 +15,15 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 
 ## Qué incluye
 
-- Registro, cuentas, personas, gastos divididos en partes iguales y saldos.
-- Grupos de cuentas, que se resuelven con una sola tanda de transferencias.
+- Registro, quitts (listas de gastos compartidos), personas, gastos divididos en partes iguales y saldos.
+- Se puede instalar desde el navegador, en computador, Android y iPhone.
+- Grupos de quitts, que se resuelven con una sola tanda de transferencias.
 - Enlace de invitación, para que cada persona se asocie a su nombre o se agregue.
 - Opciones de pago en el perfil, visibles para quien tiene que pagar.
 - Un soporte por gasto: foto o PDF de máximo 3 MB, guardado en la base de datos.
 - Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación.
 
-- Un registro de quién agrega, cambia o elimina algo en cada cuenta.
+- Un registro de quién agrega, cambia o elimina algo en cada quitt.
 - Palabra secreta con pista para recuperar la contraseña sin correos.
 - Confirmación del correo y recuperación por correo, solo si se configura un servicio de correo.
 - Una copia de seguridad diaria, cuando hay un lugar donde guardarla.
