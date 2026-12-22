@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { UserError } from "@/lib/errors";
 import { PAYMENT_TYPES, isInPerson, type PaymentType } from "@/lib/payment-types";
+import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
 import { readTheme } from "@/lib/theme";
 import { checkLogin, registerUser, type User } from "@/server/auth";
@@ -15,6 +16,7 @@ import * as invites from "@/server/invites";
 import * as ledgers from "@/server/ledgers";
 import * as methods from "@/server/payment-methods";
 import { readReceipt } from "@/server/receipts";
+import * as recurring from "@/server/recurring";
 import { endSession, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
@@ -230,4 +232,48 @@ export async function preferPaymentMethod(methodId: string): Promise<Result> {
 
 export async function deletePaymentMethod(methodId: string): Promise<Result> {
   return change((db, user) => methods.deleteMethod(db, user, id.parse(methodId)));
+}
+
+export type RecurringForm = recurring.RecurringInput;
+
+const recurringInput = expenseInput.omit({ spentOn: true }).extend({
+  frequency: z.enum(Object.keys(FREQUENCIES) as [Frequency, ...Frequency[]]),
+  nextDue: z.iso.date("Revisa la fecha.").refine((day) => day >= today(), "La fecha del próximo cobro ya pasó."),
+});
+
+/** Without a `recurringId`, adds a new one. */
+export async function saveRecurring(ledgerId: string, recurringId: string | null, input: RecurringForm): Promise<Result> {
+  return change((db, user) => {
+    const valid = recurringInput.parse(input);
+    return recurringId
+      ? recurring.updateRecurring(db, user, id.parse(ledgerId), id.parse(recurringId), valid)
+      : recurring.addRecurring(db, user, id.parse(ledgerId), valid);
+  });
+}
+
+/** Makes a ledger with the same name, where the user pays and everybody takes part. */
+export async function createRecurringLedger(people: string[], input: Omit<RecurringForm, "payerId" | "participantIds">): Promise<Result> {
+  return change(async (db, user) => {
+    const names = z.array(label("los nombres")).min(1, "Escribe con quién lo compartes.").max(50, "Máximo 50 personas.").parse(people);
+    const valid = recurringInput.omit({ payerId: true, participantIds: true }).parse(input);
+    await db.transaction(async (tx) => {
+      const ledgerId = await ledgers.createLedger(tx, user, { name: valid.title.slice(0, 60), people: names });
+      const memberIds = (await ledgers.getLedger(tx, user, ledgerId))!.members.map((m) => m.id);
+      await recurring.addRecurring(tx, user, ledgerId, { ...valid, payerId: memberIds[0]!, participantIds: memberIds });
+    });
+  });
+}
+
+export async function deleteRecurring(ledgerId: string, recurringId: string): Promise<Result> {
+  return change((db, user) => recurring.deleteRecurring(db, user, id.parse(ledgerId), id.parse(recurringId)));
+}
+
+export async function setReminders(ledgerId: string, recurringId: string, reminders: boolean): Promise<Result> {
+  return change((db, user) => recurring.setReminders(db, user, id.parse(ledgerId), id.parse(recurringId), z.boolean().parse(reminders)));
+}
+
+/** `due` is the charge that the person was looking at. */
+export async function setAdvance(ledgerId: string, recurringId: string, memberId: string, due: string, paid: boolean): Promise<Result> {
+  return change((db, user) => recurring.setAdvance(db, user, id.parse(ledgerId), id.parse(recurringId), id.parse(memberId),
+    z.iso.date().parse(due), z.boolean().parse(paid)));
 }

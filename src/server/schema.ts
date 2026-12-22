@@ -59,6 +59,28 @@ export const members = pgTable("members", {
   index("members_user_idx").on(t.userId),
 ]);
 
+/** An expense that repeats, such as a subscription. On `nextDue` it becomes an expense of its ledger. */
+export const recurring = pgTable("recurring", {
+  id: id(),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  amount: pesos(),
+  payerId: uuid("payer_id").notNull().references(() => members.id),
+  frequency: text("frequency", { enum: ["weekly", "monthly", "yearly"] }).notNull(),
+  /** The date that the later ones are counted from, so that a charge on the 31st comes back to the 31st. */
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  nextDue: date("next_due", { mode: "string" }).notNull(),
+  reminders: boolean("reminders").notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index("recurring_ledger_idx").on(t.ledgerId), index("recurring_due_idx").on(t.nextDue), check("recurring_amount_positive", sql`${t.amount} > 0`)]);
+
+export const recurringMembers = pgTable("recurring_members", {
+  recurringId: uuid("recurring_id").notNull().references(() => recurring.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => members.id),
+  /** What this person already gave the payer for the next charge. */
+  advance: bigint("advance", { mode: "number" }),
+}, (t) => [primaryKey({ columns: [t.recurringId, t.memberId] })]);
+
 export const expenses = pgTable("expenses", {
   id: id(),
   ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
@@ -66,6 +88,8 @@ export const expenses = pgTable("expenses", {
   amount: pesos(),
   payerId: uuid("payer_id").notNull().references(() => members.id),
   spentOn: date("spent_on", { mode: "string" }).notNull(),
+  /** The recurring expense that made this one. */
+  recurringId: uuid("recurring_id").references(() => recurring.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 }, (t) => [index("expenses_ledger_idx").on(t.ledgerId), check("expenses_amount_positive", sql`${t.amount} > 0`)]);
 

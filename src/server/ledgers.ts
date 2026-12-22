@@ -1,17 +1,25 @@
 import "server-only";
 import { and, asc, desc, eq, exists, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { computeBalances, planTransfers, splitEqually, type Share, type Transfer } from "@/lib/balances";
+import type { Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import type { User } from "./auth";
 import type { Db } from "./db";
 import type { ReceiptFile } from "./receipts";
-import { adjustments, expenseShares, expenses, groupPayments, groups, ledgers, members, payments, receipts } from "./schema";
+import { adjustments, expenseShares, expenses, groupPayments, groups, ledgers, members, payments, receipts, recurring, recurringMembers } from "./schema";
 
 export type Member = { id: string; name: string; userId: string | null };
 export type Expense = {
   id: string; title: string; amount: number; payerId: string; spentOn: string; shares: Share[];
   /** The name of the attached file. */
   receipt: string | null;
+  recurringId: string | null;
+};
+export type Recurring = {
+  id: string; title: string; amount: number; payerId: string; frequency: Frequency; nextDue: string; reminders: boolean;
+  shares: Share[];
+  /** What some people already gave the payer for the next charge. */
+  advances: Share[];
 };
 export type Payment = Transfer & { id: string };
 export type Ledger = {
@@ -20,7 +28,7 @@ export type Ledger = {
   inviteCode: string | null;
   /** False for people who see this ledger only because they are in another one of its group. */
   canEdit: boolean;
-  members: Member[]; expenses: Expense[]; payments: Payment[];
+  members: Member[]; expenses: Expense[]; payments: Payment[]; recurring: Recurring[];
   balances: Record<string, number>;
   /** Transfers still needed for everybody to reach zero. */
   plan: Transfer[];
@@ -59,6 +67,10 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     .from(expenseShares).innerJoin(expenses, eq(expenses.id, expenseShares.expenseId)).where(inArray(expenses.ledgerId, ids));
   const paid = await db.select().from(payments).where(inArray(payments.ledgerId, ids)).orderBy(desc(payments.createdAt));
 
+  const repeats = await db.select().from(recurring).where(inArray(recurring.ledgerId, ids)).orderBy(asc(recurring.nextDue), asc(recurring.createdAt));
+  const repeatMembers = await db.select({ recurringId: recurringMembers.recurringId, memberId: recurringMembers.memberId, advance: recurringMembers.advance })
+    .from(recurringMembers).innerJoin(recurring, eq(recurring.id, recurringMembers.recurringId))
+    .innerJoin(members, eq(members.id, recurringMembers.memberId)).where(inArray(recurring.ledgerId, ids)).orderBy(asc(members.position));
   const files = new Map((await db.select({ expenseId: receipts.expenseId, name: receipts.name })
     .from(receipts).innerJoin(expenses, eq(expenses.id, receipts.expenseId)).where(inArray(expenses.ledgerId, ids)))
     .map((file) => [file.expenseId, file.name]));
@@ -69,10 +81,18 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     const own = {
       members: people.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, name: p.name, userId: p.userId })),
       expenses: spent.filter((e) => e.ledgerId === id).map((e) => ({
-        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, receipt: files.get(e.id) ?? null,
+        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, receipt: files.get(e.id) ?? null, recurringId: e.recurringId,
         shares: (sharesByExpense.get(e.id) ?? []).map((s) => ({ memberId: s.memberId, amount: s.amount })),
       })),
       payments: paid.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, from: p.fromId, to: p.toId, amount: p.amount })),
+      recurring: repeats.filter((r) => r.ledgerId === id).map((r) => {
+        const people = repeatMembers.filter((m) => m.recurringId === r.id);
+        return {
+          id: r.id, title: r.title, amount: r.amount, payerId: r.payerId, frequency: r.frequency, nextDue: r.nextDue, reminders: r.reminders,
+          shares: splitEqually(r.amount, people.map((m) => m.memberId)),
+          advances: people.flatMap((m) => (m.advance === null ? [] : [{ memberId: m.memberId, amount: m.advance }])),
+        };
+      }),
     };
     const balances = computeBalances({ memberIds: own.members.map((m) => m.id), ...own, adjustments: adjusted.filter((a) => a.ledgerId === id) });
     const canEdit = ownerId === user.id || own.members.some((m) => m.userId === user.id);
@@ -188,6 +208,7 @@ export async function deleteLedger(db: Db, user: User, ledgerId: string): Promis
     // Expenses and payments point at members, so they go first.
     await tx.delete(payments).where(eq(payments.ledgerId, ledgerId));
     await tx.delete(expenses).where(eq(expenses.ledgerId, ledgerId));
+    await tx.delete(recurring).where(eq(recurring.ledgerId, ledgerId));
     await tx.delete(ledgers).where(eq(ledgers.id, ledgerId));
   });
 }
@@ -217,10 +238,11 @@ export async function removeMember(db: Db, user: User, ledgerId: string, memberI
     }
     const used = ledger.expenses.some((e) => e.payerId === memberId || e.shares.some((s) => s.memberId === memberId))
       || ledger.payments.some((p) => p.from === memberId || p.to === memberId)
+      || ledger.recurring.some((r) => r.payerId === memberId || r.shares.some((s) => s.memberId === memberId))
       || (await tx.select({ id: adjustments.id }).from(adjustments).where(eq(adjustments.memberId, memberId)).limit(1)).length > 0
       || (await tx.select({ id: groupPayments.id }).from(groupPayments)
         .where(or(eq(groupPayments.fromId, memberId), eq(groupPayments.toId, memberId))).limit(1)).length > 0;
-    if (used) throw new UserError("Esta persona ya tiene gastos o pagos. Quítala de ellos primero.");
+    if (used) throw new UserError("Esta persona ya tiene gastos, pagos o cobros periódicos. Quítala de ellos primero.");
     await tx.delete(members).where(eq(members.id, memberId));
   });
 }
@@ -232,7 +254,7 @@ export async function updateLedger(db: Db, user: User, ledgerId: string, input: 
   });
 }
 
-function requireMembers(ledger: Ledger, ids: string[]): void {
+export function requireMembers(ledger: Ledger, ids: string[]): void {
   if (!ids.every((id) => ledger.members.some((m) => m.id === id))) throw new UserError("Esa persona no está en la cuenta.");
 }
 

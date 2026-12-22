@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import type { Result } from "@/app/actions";
 import type { Transfer } from "@/lib/balances";
-import { isInPerson } from "@/lib/payment-types";
 import { formatMoney } from "@/lib/money";
 import type { PaymentMethod } from "@/server/payment-methods";
 import { ActionButton } from "./action-button";
-import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
+import { PayOptions } from "./pay-options";
 
 type Props = {
   plan: Transfer[];
@@ -30,20 +29,7 @@ export function Transfers({ plan, me, nameOf, methods, onPaid }: Props) {
           <p className="strong">{mine ? `Le pagas a ${nameOf(to)}` : to === me ? `${nameOf(from)} te paga` : `${nameOf(from)} le paga a ${nameOf(to)}`}</p>
           <p className="money">{formatMoney(amount)}</p>
         </div>
-        {mine && options.length === 0 && <p className="secondary">{nameOf(to)} aún no tiene opciones de pago guardadas.</p>}
-        {mine && options.length > 0 && (
-          <ul className="list inset" aria-label={`Opciones de pago de ${nameOf(to)}`}>
-            {options.map((option) => (
-              <li key={option.id} className="row">
-                <span className="grow">
-                  <span className="strong">{option.type}{option.preferred && options.length > 1 ? ", preferida" : ""}</span>
-                  <span className="secondary">{option.detail || "En persona"}</span>
-                </span>
-                {!isInPerson(option.type) && <CopyButton text={option.detail} label={`Copiar ${option.type}`} />}
-              </li>
-            ))}
-          </ul>
-        )}
+        {mine && <PayOptions name={nameOf(to)} options={options} />}
         {onPaid && (
           <ActionButton className={mine ? "button" : "button quiet"} action={onPaid(transfer)}>
             {mine ? "Ya pagué" : to === me ? "Ya me pagó" : "Marcar como pagada"}

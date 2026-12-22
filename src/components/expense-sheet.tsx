@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { deleteExpense, saveExpense } from "@/app/actions";
-import { splitEqually } from "@/lib/balances";
 import { formatMoney, parseMoney } from "@/lib/money";
 import { ReceiptField, type ReceiptChoice } from "./receipt-field";
 import type { Expense, Member } from "@/server/ledgers";
 import { Sheet } from "./sheet";
+import { SplitFields } from "./split-fields";
 
 type Props = { ledgerId: string; members: Member[]; myId: string | null; today: string; expense?: Expense; onClose: () => void };
 
@@ -15,14 +15,8 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
   const [amount, setAmount] = useState(expense?.amount ?? 0);
   const [spentOn, setSpentOn] = useState(expense?.spentOn ?? today);
   const [payerId, setPayerId] = useState(expense?.payerId ?? myId ?? members[0]!.id);
-  const [chosen, setChosen] = useState(() => new Set(expense ? expense.shares.map((s) => s.memberId) : members.map((m) => m.id)));
-
+  const [participantIds, setParticipantIds] = useState(() => (expense ? expense.shares.map((s) => s.memberId) : members.map((m) => m.id)));
   const [receipt, setReceipt] = useState<ReceiptChoice>("keep");
-
-  const participantIds = members.map((m) => m.id).filter((id) => chosen.has(id));
-  const shares = new Map(participantIds.length ? splitEqually(amount, participantIds).map((s) => [s.memberId, s.amount]) : []);
-  const toggle = (id: string) => setChosen((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
-  const nameOf = (m: Member) => (m.id === myId ? "Yo" : m.name);
 
   const save = () => {
     let change: FormData | "keep" | "remove";
@@ -50,30 +44,7 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
         <label htmlFor="expense-date">Fecha</label>
         <input className="input" id="expense-date" type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
       </div>
-      <fieldset className="field">
-        <legend>Pagó</legend>
-        <div className="chips">
-          {members.map((m) => (
-            <label key={m.id} className="chip">
-              <input type="radio" name="payer" checked={payerId === m.id} onChange={() => setPayerId(m.id)} />{nameOf(m)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="field">
-        <legend>¿Quién participó?</legend>
-        <ul className="list">
-          {members.map((m) => (
-            <li key={m.id}>
-              <label className="row">
-                <input className="check" type="checkbox" checked={chosen.has(m.id)} onChange={() => toggle(m.id)} />
-                <span className="grow">{nameOf(m)}</span>
-                <span className="secondary money">{chosen.has(m.id) ? formatMoney(shares.get(m.id) ?? 0) : "No participa"}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
+      <SplitFields members={members} myId={myId} amount={amount} payerId={payerId} onPayer={setPayerId} participantIds={participantIds} onParticipants={setParticipantIds} />
       <ReceiptField current={expense?.receipt ?? null} choice={receipt} onChange={setReceipt} />
     </Sheet>
   );

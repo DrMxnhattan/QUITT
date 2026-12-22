@@ -22,6 +22,13 @@
       "when": 1797954778535,
       "tag": "0002_soportes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797955060298,
+      "tag": "0003_periodicos",
+      "breakpoints": true
     }
   ]
 }

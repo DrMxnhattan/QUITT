@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useState } from "react";
 import { removeMember, saveMember, unlinkMember } from "@/app/actions";
-import { formatDate } from "@/lib/dates";
+import { FREQUENCIES, formatDate, formatDay } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Expense, Ledger, Member } from "@/server/ledgers";
 import { Balance } from "./balance";
 import { ExpenseSheet } from "./expense-sheet";
 import { InviteButton } from "./invite-button";
 import { LedgerSheet } from "./ledger-sheet";
+import { RecurringSheet } from "./recurring-sheet";
 import { NameSheet } from "./name-sheet";
 import type { Extra } from "./sheet";
 
 const TABS = { expenses: "Gastos", balances: "Saldos", people: "Personas" } as const;
 type Tab = keyof typeof TABS;
-type OpenSheet = { kind: "expense"; expense?: Expense } | { kind: "member"; member?: Member } | { kind: "ledger" };
+type OpenSheet = { kind: "expense"; expense?: Expense } | { kind: "member"; member?: Member } | { kind: "ledger" } | { kind: "recurring" };
 
 type Props = { ledger: Ledger; myId: string | null; isOwner: boolean; groups: { id: string; name: string }[]; today: string };
 
@@ -92,6 +93,23 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
               })}
             </ul>
           )}
+          {(ledger.canEdit || ledger.recurring.length > 0) && <h2 className="spaced">Pagos periódicos</h2>}
+          {ledger.recurring.length > 0 && (
+            <ul className="card list">
+              {ledger.recurring.map((item) => (
+                <li key={item.id}>
+                  <Link className="row" href={`/periodicos#${item.id}`}>
+                    <span className="grow">
+                      <span className="strong">{item.title}</span>
+                      <span className="secondary">{FREQUENCIES[item.frequency]}, próximo cobro el {formatDay(item.nextDue)}</span>
+                    </span>
+                    <span className="money">{formatMoney(item.amount)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ledger.canEdit && <button className="button quiet" onClick={() => setSheet({ kind: "recurring" })}>Agregar pago periódico</button>}
         </section>
 
         <div className="side stack">
@@ -131,6 +149,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
       {sheet?.kind === "expense" && (
         <ExpenseSheet ledgerId={ledger.id} members={ledger.members} myId={myId} today={today} expense={sheet.expense} onClose={close} />
       )}
+      {sheet?.kind === "recurring" && <RecurringSheet ledgers={[{ id: ledger.id, name: ledger.name, members: ledger.members, myId }]} ledgerId={ledger.id} today={today} onClose={close} />}
       {sheet?.kind === "member" && (
         <NameSheet title={sheet.member ? "Editar persona" : "Agregar persona"} initial={sheet.member?.name} onClose={close}
           onSave={(name) => saveMember(ledger.id, sheet.member?.id ?? null, name)}

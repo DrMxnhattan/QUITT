@@ -3,7 +3,8 @@ import { Balance, balanceWord } from "@/components/balance";
 import { LedgerList } from "@/components/ledger-list";
 import { NewGroup } from "@/components/new-group";
 import { NewLedger } from "@/components/new-ledger";
-import { myGroups, myLedgers } from "@/server/queries";
+import { Notices } from "@/components/notices";
+import { myGroups, myLedgers, myNotices } from "@/server/queries";
 
 export default async function HomePage() {
   const groups = await myGroups();
@@ -16,6 +17,7 @@ export default async function HomePage() {
         <h1>Inicio</h1>
         <div className="actions"><NewGroup /><NewLedger groups={groups.map(({ id, name }) => ({ id, name }))} /></div>
       </div>
+      <Notices notices={await myNotices()} />
       {isEmpty ? (
         <section className="card padded section">
           <h2>Crea tu primera cuenta</h2>
