@@ -8,9 +8,9 @@ import { getReceipt, readReceipt } from "@/server/receipts";
 const pdf = (size = 20) => { const bytes = new Uint8Array(size); bytes.set(new TextEncoder().encode("%PDF-1.7")); return bytes; };
 
 describe("readReceipt", () => {
-  it("accepts exactly 5 MB and refuses one byte more", async () => {
+  it("accepts exactly 3 MB and refuses one byte more", async () => {
     expect((await readReceipt(new File([pdf(MAX_RECEIPT_BYTES)], "a.pdf"))).data.length).toBe(MAX_RECEIPT_BYTES);
-    await expect(readReceipt(new File([pdf(MAX_RECEIPT_BYTES + 1)], "a.pdf"))).rejects.toThrow("más de 5 MB");
+    await expect(readReceipt(new File([pdf(MAX_RECEIPT_BYTES + 1)], "a.pdf"))).rejects.toThrow("más de 3 MB");
   });
   it("goes by the contents, not by the name", async () => {
     await expect(readReceipt(new File(["<script>alert(1)</script>"], "foto.png", { type: "image/png" }))).rejects.toThrow("Usa una foto");

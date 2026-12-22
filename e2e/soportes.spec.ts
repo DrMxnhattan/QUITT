@@ -12,13 +12,13 @@ test("adjuntar, ver y quitar el soporte de un gasto", async ({ page, request }, 
   await sheet.getByLabel("Valor en pesos").fill("50000");
 
   const file = sheet.getByLabel("Archivo de soporte");
-  await file.setInputFiles({ name: "grande.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
-  await expect(sheet.getByRole("alert")).toHaveText("El archivo pesa más de 5 MB. Usa uno más liviano.");
+  await file.setInputFiles({ name: "grande.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(3 * 1024 * 1024 + 1) });
+  await expect(sheet.getByRole("alert")).toHaveText("El archivo pesa más de 3 MB. Usa uno más liviano.");
   await file.setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
   await expect(sheet.getByRole("alert")).toContainText("Usa una foto");
 
   // The largest file allowed goes through the whole way.
-  const buffer = Buffer.alloc(5 * 1024 * 1024);
+  const buffer = Buffer.alloc(3 * 1024 * 1024);
   buffer.write("%PDF-1.7");
   await file.setInputFiles({ name: "factura año.pdf", mimeType: "application/pdf", buffer });
   await expect(sheet.getByText("factura año.pdf")).toBeVisible();

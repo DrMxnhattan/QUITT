@@ -19,7 +19,7 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 - Grupos de cuentas, que se resuelven con una sola tanda de transferencias.
 - Enlace de invitación, para que cada persona se asocie a su nombre o se agregue.
 - Opciones de pago en el perfil, visibles para quien tiene que pagar.
-- Un soporte por gasto: foto o PDF de máximo 5 MB, guardado en la base de datos.
+- Un soporte por gasto: foto o PDF de máximo 3 MB, guardado en la base de datos.
 - Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación.
 
 Aún no incluye avisos por correo ni recuperación de contraseña.

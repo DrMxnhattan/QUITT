@@ -1,10 +1,10 @@
-export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
+export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024;
 
 // HEIC is left out on purpose: iPhones then send their photos as JPEG, which every browser can show.
 export const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 export type ReceiptType = (typeof RECEIPT_TYPES)[number];
 
-export const TOO_LARGE = "El archivo pesa más de 5 MB. Usa uno más liviano.";
+export const TOO_LARGE = "El archivo pesa más de 3 MB. Usa uno más liviano.";
 export const WRONG_TYPE = "Usa una foto (JPG, PNG o WebP) o un PDF.";
 
 /** Reads the type from the file's first bytes, because its name and declared type can say anything. */

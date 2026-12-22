@@ -30,7 +30,7 @@ export function ReceiptField({ current, choice, onChange }: Props) {
         <button type="button" className="button quiet" onClick={() => input.current?.click()}>{name ? "Cambiar archivo" : "Adjuntar archivo"}</button>
         {name && <button type="button" className="link negative" onClick={() => { setError(undefined); onChange(current ? "remove" : "keep"); }}>Quitar</button>}
       </div>
-      {error ? <p className="error" role="alert">{error}</p> : <p className="secondary">Foto o PDF, máximo 5 MB.</p>}
+      {error ? <p className="error" role="alert">{error}</p> : <p className="secondary">Foto o PDF, máximo 3 MB.</p>}
     </div>
   );
 }
