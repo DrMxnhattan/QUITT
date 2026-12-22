@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -27,13 +27,24 @@ export const failedLogins = pgTable("failed_logins", {
   createdAt: createdAt(),
 }, (t) => [index("failed_logins_email_idx").on(t.email, t.createdAt)]);
 
-/** What the interface calls a "cuenta". */
-export const ledgers = pgTable("ledgers", {
+/** Several ledgers that are settled together, such as those of one trip. */
+export const groups = pgTable("groups", {
   id: id(),
   name: text("name").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 });
+
+/** What the interface calls a "cuenta". */
+export const ledgers = pgTable("ledgers", {
+  id: id(),
+  name: text("name").notNull(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
+  /** The secret part of the invitation link. */
+  inviteCode: text("invite_code").notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  createdAt: createdAt(),
+}, (t) => [index("ledgers_group_idx").on(t.groupId)]);
 
 /** A person named in a ledger. `userId` stays empty until a registered user claims the name. */
 export const members = pgTable("members", {
@@ -73,3 +84,42 @@ export const payments = pgTable("payments", {
   amount: pesos(),
   createdAt: createdAt(),
 }, (t) => [index("payments_ledger_idx").on(t.ledgerId), check("payments_amount_positive", sql`${t.amount} > 0`)]);
+
+/** A moment when a whole group reached zero. Its adjustments bring each of the group's ledgers to zero too. */
+export const groupSettlements = pgTable("group_settlements", {
+  id: id(),
+  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [index("group_settlements_group_idx").on(t.groupId)]);
+
+export const adjustments = pgTable("adjustments", {
+  id: id(),
+  /** Emptied when the group is deleted: its ledgers stay settled. */
+  settlementId: uuid("settlement_id").references(() => groupSettlements.id, { onDelete: "set null" }),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => members.id),
+  /** Added to the member's balance. The adjustments of one settlement in one ledger add up to zero. */
+  amount: pesos(),
+}, (t) => [index("adjustments_ledger_idx").on(t.ledgerId), index("adjustments_settlement_idx").on(t.settlementId)]);
+
+/** A transfer for a whole group. Each person is named by one of their members in the group's ledgers. */
+export const groupPayments = pgTable("group_payments", {
+  id: id(),
+  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  /** Empty while the group still has transfers left. */
+  settlementId: uuid("settlement_id").references(() => groupSettlements.id, { onDelete: "set null" }),
+  fromId: uuid("from_id").notNull().references(() => members.id),
+  toId: uuid("to_id").notNull().references(() => members.id),
+  amount: pesos(),
+  createdAt: createdAt(),
+}, (t) => [index("group_payments_group_idx").on(t.groupId), check("group_payments_amount_positive", sql`${t.amount} > 0`)]);
+
+/** How a user can be paid. */
+export const paymentMethods = pgTable("payment_methods", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  detail: text("detail").notNull(),
+  preferred: boolean("preferred").notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [index("payment_methods_user_idx").on(t.userId)]);

@@ -1,16 +1,18 @@
 import "server-only";
-import { and, asc, desc, eq, exists, inArray, max, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { computeBalances, planTransfers, splitEqually, type Share, type Transfer } from "@/lib/balances";
 import { UserError } from "@/lib/errors";
 import type { User } from "./auth";
 import type { Db } from "./db";
-import { expenseShares, expenses, ledgers, members, payments } from "./schema";
+import { adjustments, expenseShares, expenses, groupPayments, groups, ledgers, members, payments } from "./schema";
 
 export type Member = { id: string; name: string; userId: string | null };
 export type Expense = { id: string; title: string; amount: number; payerId: string; spentOn: string; shares: Share[] };
 export type Payment = Transfer & { id: string };
 export type Ledger = {
-  id: string; name: string; ownerId: string;
+  id: string; name: string; ownerId: string; groupId: string | null; inviteCode: string;
+  /** False for people who see this ledger only because they are in another one of its group. */
+  canEdit: boolean;
   members: Member[]; expenses: Expense[]; payments: Payment[];
   balances: Record<string, number>;
   /** Transfers still needed for everybody to reach zero. */
@@ -20,13 +22,25 @@ export type ExpenseInput = { title: string; amount: number; payerId: string; par
 
 const NOT_FOUND = "No encontramos esa cuenta.";
 
-/** Only the owner and people whose name is linked to their user can see or change a ledger. */
-const visibleTo = (db: Db, userId: string) => or(
+/** The owner, and people whose name is linked to their user. */
+const takesPart = (db: Db, userId: string) => or(
   eq(ledgers.ownerId, userId),
   exists(db.select({ one: sql`1` }).from(members).where(and(eq(members.ledgerId, ledgers.id), eq(members.userId, userId)))),
-);
+)!;
 
-async function load(db: Db, rows: { id: string; name: string; ownerId: string }[]): Promise<Ledger[]> {
+/** The groups that a user made or takes part in through any of their ledgers. */
+export const groupVisibleTo = (db: Db, userId: string) => or(
+  eq(groups.ownerId, userId),
+  inArray(groups.id, db.select({ id: sql<string>`${ledgers.groupId}` }).from(ledgers).where(takesPart(db, userId))),
+)!;
+
+/** A group is settled as a whole, so whoever takes part in it can see all of its ledgers. */
+const visibleTo = (db: Db, userId: string) => or(
+  takesPart(db, userId),
+  inArray(ledgers.groupId, db.select({ id: groups.id }).from(groups).where(groupVisibleTo(db, userId))),
+)!;
+
+async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): Promise<Ledger[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const people = await db.select().from(members).where(inArray(members.ledgerId, ids)).orderBy(asc(members.position));
@@ -36,8 +50,10 @@ async function load(db: Db, rows: { id: string; name: string; ownerId: string }[
     .from(expenseShares).innerJoin(expenses, eq(expenses.id, expenseShares.expenseId)).where(inArray(expenses.ledgerId, ids));
   const paid = await db.select().from(payments).where(inArray(payments.ledgerId, ids)).orderBy(desc(payments.createdAt));
 
+  const adjusted = await db.select().from(adjustments).where(inArray(adjustments.ledgerId, ids));
+
   const sharesByExpense = Map.groupBy(shares, (share) => share.expenseId);
-  return rows.map(({ id, name, ownerId }) => {
+  return rows.map(({ id, name, ownerId, groupId, inviteCode }) => {
     const own = {
       members: people.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, name: p.name, userId: p.userId })),
       expenses: spent.filter((e) => e.ledgerId === id).map((e) => ({
@@ -46,43 +62,101 @@ async function load(db: Db, rows: { id: string; name: string; ownerId: string }[
       })),
       payments: paid.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, from: p.fromId, to: p.toId, amount: p.amount })),
     };
-    const balances = computeBalances({ memberIds: own.members.map((m) => m.id), ...own });
-    return { id, name, ownerId, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
+    const balances = computeBalances({ memberIds: own.members.map((m) => m.id), ...own, adjustments: adjusted.filter((a) => a.ledgerId === id) });
+    const canEdit = ownerId === user.id || own.members.some((m) => m.userId === user.id);
+    return { id, name, ownerId, groupId, inviteCode, canEdit, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
   });
 }
 
 export async function listLedgers(db: Db, user: User): Promise<Ledger[]> {
-  return load(db, await db.select().from(ledgers).where(visibleTo(db, user.id)).orderBy(desc(ledgers.createdAt)));
+  return load(db, user, await db.select().from(ledgers).where(visibleTo(db, user.id)).orderBy(desc(ledgers.createdAt)));
 }
 
 export async function getLedger(db: Db, user: User, ledgerId: string): Promise<Ledger | null> {
   const rows = await db.select().from(ledgers).where(and(eq(ledgers.id, ledgerId), visibleTo(db, user.id)));
-  return (await load(db, rows))[0] ?? null;
+  return (await load(db, user, rows))[0] ?? null;
 }
 
 /** Runs one change at a time per ledger, after checking that the user may make it. */
-function change<T>(db: Db, user: User, ledgerId: string, run: (tx: Db, ledger: Ledger) => Promise<T>): Promise<T> {
+export function change<T>(db: Db, user: User, ledgerId: string, run: (tx: Db, ledger: Ledger) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.select({ id: ledgers.id }).from(ledgers).where(eq(ledgers.id, ledgerId)).for("update");
     const ledger = await getLedger(tx, user, ledgerId);
     if (!ledger) throw new UserError(NOT_FOUND);
+    if (!ledger.canEdit) throw new UserError("Solo quienes participan en esta cuenta pueden cambiarla.");
     return run(tx, ledger);
   });
 }
 
-function onlyOwner(ledger: Ledger, user: User): void {
+export function onlyOwner(ledger: { ownerId: string }, user: User): void {
   if (ledger.ownerId !== user.id) throw new UserError("Solo quien creó la cuenta puede hacer este cambio.");
 }
 
-const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-export async function createLedger(db: Db, user: User, input: { name: string; people: string[] }): Promise<string> {
+/** Transfers of a group that is not settled yet. */
+export function openGroupPayments(db: Db, groupId: string) {
+  return db.select().from(groupPayments)
+    .where(and(eq(groupPayments.groupId, groupId), isNull(groupPayments.settlementId))).orderBy(desc(groupPayments.createdAt));
+}
+
+/** Holds a group still while a change that depends on all of it runs. Groups are always locked before ledgers. */
+export async function lockGroup(tx: Db, user: User, groupId: string): Promise<typeof groups.$inferSelect> {
+  const [group] = await tx.select().from(groups).where(eq(groups.id, groupId)).for("update");
+  const [visible] = await tx.select({ id: groups.id }).from(groups).where(and(eq(groups.id, groupId), groupVisibleTo(tx, user.id)));
+  if (!group || !visible) throw new UserError("No encontramos ese grupo.");
+  return group;
+}
+
+/** A ledger that is part of a group's transfers cannot leave: undoing them would need it. */
+async function requireNoGroupHistory(tx: Db, ledger: Ledger): Promise<void> {
+  const settled = await tx.select({ id: adjustments.id }).from(adjustments)
+    .where(and(eq(adjustments.ledgerId, ledger.id), sql`${adjustments.settlementId} is not null`)).limit(1);
+  const open = ledger.groupId ? await openGroupPayments(tx, ledger.groupId) : [];
+  if (settled.length || open.length) throw new UserError("Esta cuenta ya tiene pagos hechos con el grupo. Deshazlos primero.");
+}
+
+/**
+ * Inside a group the same name is the same person. Once a name is linked to a user in one ledger,
+ * this links it in the others, unless two users share it or the user is already in that ledger.
+ */
+export async function linkNamesInGroup(tx: Db, groupId: string): Promise<void> {
+  const rows = await tx.select({ id: members.id, ledgerId: members.ledgerId, name: members.name, userId: members.userId })
+    .from(members).innerJoin(ledgers, eq(ledgers.id, members.ledgerId)).where(eq(ledgers.groupId, groupId));
+  for (const row of rows) {
+    if (row.userId) continue;
+    const found = new Set(rows.filter((r) => r.userId && sameName(r.name, row.name)).map((r) => r.userId!));
+    const [userId] = found;
+    if (found.size !== 1 || !userId || rows.some((r) => r.ledgerId === row.ledgerId && r.userId === userId)) continue;
+    await tx.update(members).set({ userId }).where(and(eq(members.id, row.id), isNull(members.userId)));
+    row.userId = userId;
+  }
+}
+
+/** Puts a ledger in a group, or takes it out with `null`. */
+export async function moveLedger(db: Db, user: User, ledgerId: string, groupId: string | null): Promise<void> {
+  await db.transaction(async (tx) => {
+    if (groupId) await lockGroup(tx, user, groupId);
+    await change(tx, user, ledgerId, async (inner, ledger) => {
+      onlyOwner(ledger, user);
+      if (ledger.groupId === groupId) return;
+      await requireNoGroupHistory(inner, ledger);
+      await inner.update(ledgers).set({ groupId }).where(eq(ledgers.id, ledgerId));
+      if (groupId) await linkNamesInGroup(inner, groupId);
+    });
+  });
+}
+
+export async function createLedger(db: Db, user: User, input: { name: string; people: string[]; groupId?: string | null }): Promise<string> {
   const names = [user.name];
   for (const name of input.people) if (!names.some((n) => sameName(n, name))) names.push(name);
   return db.transaction(async (tx) => {
-    const [ledger] = await tx.insert(ledgers).values({ name: input.name, ownerId: user.id }).returning({ id: ledgers.id });
+    const groupId = input.groupId ?? null;
+    if (groupId) await lockGroup(tx, user, groupId);
+    const [ledger] = await tx.insert(ledgers).values({ name: input.name, ownerId: user.id, groupId }).returning({ id: ledgers.id });
     const ledgerId = ledger!.id;
     await tx.insert(members).values(names.map((name, position) => ({ ledgerId, name, position, userId: position === 0 ? user.id : null })));
+    if (groupId) await linkNamesInGroup(tx, groupId);
     return ledgerId;
   });
 }
@@ -97,6 +171,8 @@ export async function renameLedger(db: Db, user: User, ledgerId: string, name: s
 export async function deleteLedger(db: Db, user: User, ledgerId: string): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
     onlyOwner(ledger, user);
+    await requireNoGroupHistory(tx, ledger);
+    await tx.delete(adjustments).where(eq(adjustments.ledgerId, ledgerId));
     // Expenses and payments point at members, so they go first.
     await tx.delete(payments).where(eq(payments.ledgerId, ledgerId));
     await tx.delete(expenses).where(eq(expenses.ledgerId, ledgerId));
@@ -109,6 +185,7 @@ export async function addMember(db: Db, user: User, ledgerId: string, name: stri
     if (ledger.members.some((m) => sameName(m.name, name))) throw new UserError(`${name} ya está en la lista.`);
     const [last] = await tx.select({ position: max(members.position) }).from(members).where(eq(members.ledgerId, ledgerId));
     await tx.insert(members).values({ ledgerId, name, position: (last?.position ?? -1) + 1 });
+    if (ledger.groupId) await linkNamesInGroup(tx, ledger.groupId);
   });
 }
 
@@ -127,7 +204,10 @@ export async function removeMember(db: Db, user: User, ledgerId: string, memberI
       throw new UserError("No se puede quitar a quien creó la cuenta.");
     }
     const used = ledger.expenses.some((e) => e.payerId === memberId || e.shares.some((s) => s.memberId === memberId))
-      || ledger.payments.some((p) => p.from === memberId || p.to === memberId);
+      || ledger.payments.some((p) => p.from === memberId || p.to === memberId)
+      || (await tx.select({ id: adjustments.id }).from(adjustments).where(eq(adjustments.memberId, memberId)).limit(1)).length > 0
+      || (await tx.select({ id: groupPayments.id }).from(groupPayments)
+        .where(or(eq(groupPayments.fromId, memberId), eq(groupPayments.toId, memberId))).limit(1)).length > 0;
     if (used) throw new UserError("Esta persona ya tiene gastos o pagos. Quítala de ellos primero.");
     await tx.delete(members).where(eq(members.id, memberId));
   });
@@ -174,6 +254,9 @@ export async function deleteExpense(db: Db, user: User, ledgerId: string, expens
 /** Records a transfer only while the plan still asks for it, so a double tap or an old page pays nothing twice. */
 export async function markPaid(db: Db, user: User, ledgerId: string, transfer: Transfer): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
+    if (ledger.groupId && (await openGroupPayments(tx, ledger.groupId)).length > 0) {
+      throw new UserError("El grupo ya tiene pagos registrados. Termina de resolverlo desde el grupo.");
+    }
     const { from, to, amount } = transfer;
     if (!ledger.plan.some((t) => t.from === from && t.to === to && t.amount === amount)) {
       throw new UserError("Los saldos cambiaron. Revisa de nuevo las transferencias.");

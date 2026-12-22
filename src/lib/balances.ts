@@ -4,6 +4,8 @@ export type BalanceInput = {
   memberIds: string[];
   expenses: { payerId: string; amount: number; shares: Share[] }[];
   payments: Transfer[];
+  /** What earlier settlements of a whole group added to each balance. */
+  adjustments?: Share[];
 };
 
 /** Splits whole pesos equally. The pesos left over go one each to the first participants. */
@@ -15,7 +17,7 @@ export function splitEqually(amount: number, memberIds: string[]): Share[] {
 }
 
 /** Positive: the person is owed money. Negative: the person owes money. The values add up to zero. */
-export function computeBalances({ memberIds, expenses, payments }: BalanceInput): Map<string, number> {
+export function computeBalances({ memberIds, expenses, payments, adjustments = [] }: BalanceInput): Map<string, number> {
   const balances = new Map(memberIds.map((id) => [id, 0]));
   const add = (id: string, amount: number) => balances.set(id, (balances.get(id) ?? 0) + amount);
   for (const expense of expenses) {
@@ -26,6 +28,7 @@ export function computeBalances({ memberIds, expenses, payments }: BalanceInput)
     add(payment.from, payment.amount);
     add(payment.to, -payment.amount);
   }
+  for (const adjustment of adjustments) add(adjustment.memberId, adjustment.amount);
   return balances;
 }
 
