@@ -9,6 +9,7 @@ import { UserError } from "@/lib/errors";
 import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/lib/payment-types";
 import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
+import { safeNext } from "@/lib/next-path";
 import { readTheme } from "@/lib/theme";
 import * as accounts from "@/server/accounts";
 import { checkLogin, registerUser, type User } from "@/server/auth";
@@ -19,20 +20,21 @@ import * as ledgers from "@/server/ledgers";
 import { spend } from "@/server/limits";
 import { canSendMail } from "@/server/mail";
 import * as methods from "@/server/payment-methods";
+import * as recovery from "@/server/recovery";
 import { readReceipt } from "@/server/receipts";
 import * as recurring from "@/server/recurring";
-import { clientIp, currentUser, endSession, requireUser, startSession } from "@/server/session";
+import { clientIp, currentUser, endSession, justSignedIn, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
 export type AuthState = Result & { name?: string; email?: string };
 /** `done` is what to tell the person. */
 export type MailState = Result & { done?: string };
 
-/** Where to go after signing in: only back to an invitation or a confirmation, never to an address someone else chose. */
-const nextPath = (form: FormData) => {
-  const next = String(form.get("next") ?? "");
-  return /^\/unirse\/[0-9a-f]{32}$|^\/confirmar\/[\w-]{43}(\?next=%2Funirse%2F[0-9a-f]{32})?$/.test(next) ? next : "/";
-};
+export type SecretState = Result & { word?: string; hint?: string };
+/** Once it has the hint, it asks for the word. */
+export type RecoverState = SecretState & { email?: string };
+
+const nextPath = (form: FormData) => safeNext(form.get("next"));
 
 const id = z.uuid("Algo no coincide. Recarga la página.");
 const label = (what: string, length = 60) =>
@@ -79,8 +81,7 @@ export async function register(_: AuthState, form: FormData): Promise<AuthState>
     after(() => accounts.sendVerification(db, user, nextPath(form)).catch((error) => console.error("No se pudo enviar la confirmación:", error)));
   });
   if (result.error) return { ...values, ...result };
-  if (canSendMail()) redirect(verifyPath(nextPath(form)));
-  redirect(nextPath(form));
+  redirect(withNext(canSendMail() ? "/verificar" : "/palabra-secreta", nextPath(form)));
 }
 
 export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
@@ -94,7 +95,7 @@ export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
   redirect(nextPath(form));
 }
 
-const verifyPath = (next: string) => (next === "/" ? "/verificar" : `/verificar?next=${encodeURIComponent(next)}`);
+const withNext = (path: string, next: string) => (next === "/" ? path : `${path}?next=${encodeURIComponent(next)}`);
 
 /** For whoever waits for the email that confirms their address. */
 export async function resendVerification(_: MailState, form: FormData): Promise<MailState> {
@@ -137,6 +138,36 @@ export async function resetPassword(token: string, _: Result, form: FormData): P
     await startSession(await accounts.resetPassword(await getDb(), z.string().max(100).parse(token), password));
   });
   if (result.error) return result;
+  redirect("/");
+}
+
+export async function saveSecret(_: SecretState, form: FormData): Promise<SecretState> {
+  const user = await requireUser();
+  const values = { word: String(form.get("word") ?? ""), hint: String(form.get("hint") ?? "") };
+  const result = await attempt(async () => {
+    const input = z.object({ word: label("tu palabra secreta"), hint: label("una pista", 100) }).parse(values);
+    const password = (await justSignedIn())
+      ? null : z.string("Recarga la página y escribe tu contraseña.").min(1, "Escribe tu contraseña.").max(200).parse(form.get("password") ?? undefined);
+    await recovery.setSecret(await getDb(), user, input, password, await clientIp());
+  });
+  if (result.error) return { ...values, ...result };
+  redirect(nextPath(form));
+}
+
+/** Two steps: with only an email it finds the hint, and with the word it changes the password. */
+export async function recover(previous: RecoverState, form: FormData): Promise<RecoverState> {
+  const address = String(form.get("email") ?? "");
+  if (!form.has("word")) {
+    let hint: string | undefined;
+    const result = await attempt(async () => { hint = await recovery.findHint(await getDb(), email.parse(address), await clientIp()); });
+    return { ...result, email: address, hint };
+  }
+  const word = String(form.get("word"));
+  const result = await attempt(async () => {
+    const input = z.object({ email, word: label("tu palabra secreta"), password: newPassword }).parse({ email: address, word, password: form.get("password") });
+    await startSession(await recovery.resetWithSecret(await getDb(), input, await clientIp()));
+  });
+  if (result.error) return { ...result, email: address, word, hint: previous.hint };
   redirect("/");
 }
 

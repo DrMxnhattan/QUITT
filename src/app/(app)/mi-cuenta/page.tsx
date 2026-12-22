@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { logOut } from "@/app/actions";
 import { PaymentMethods } from "@/components/payment-methods";
 import { ThemePicker } from "@/components/theme-picker";
 import { readTheme } from "@/lib/theme";
 import { getDb } from "@/server/db";
+import { canSendMail } from "@/server/mail";
 import { methodsOf } from "@/server/payment-methods";
 import { requireUser } from "@/server/session";
 
@@ -27,6 +29,15 @@ export default async function ProfilePage() {
         <p className="secondary">Solo las ve quien te debe en una cuenta o grupo, cuando va a pagarte.</p>
       </section>
       <section className="section"><h2>Apariencia</h2><ThemePicker theme={readTheme((await cookies()).get("tema")?.value)} /></section>
+      {!canSendMail() && (
+        <section className="section">
+          <h2>Palabra secreta</h2>
+          <p className="secondary">{user.secretHint === null
+            ? "Aún no tienes una. Sin ella, si olvidas tu contraseña no podrás volver a entrar."
+            : `Sirve para elegir otra contraseña si la olvidas. Tu pista: ${user.secretHint}`}</p>
+          <Link className="button quiet" href="/palabra-secreta">{user.secretHint === null ? "Elegir mi palabra secreta" : "Cambiar palabra o pista"}</Link>
+        </section>
+      )}
       <form action={logOut}><button className="button danger">Cerrar sesión</button></form>
     </div>
   );

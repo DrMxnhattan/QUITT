@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { gunzipSync } from "node:zlib";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasCardNumber } from "@/lib/payment-types";
 import * as accounts from "@/server/accounts";
@@ -10,8 +10,9 @@ import { NOT_COPIED, TABLES, backUpIfDue, dump } from "@/server/backup";
 import { openLocalDb, type Db } from "@/server/db";
 import * as invites from "@/server/invites";
 import * as ledgers from "@/server/ledgers";
+import * as recovery from "@/server/recovery";
 import { spend } from "@/server/limits";
-import { attempts, backups, ledgers as ledgerTable, users } from "@/server/schema";
+import { attempts, backups, ledgers as ledgerTable, sessions, users } from "@/server/schema";
 import { restore } from "../scripts/restore.mjs";
 
 let db: Db;
@@ -112,6 +113,60 @@ describe("email", () => {
     for (let i = 0; i < 4; i++) await (await accounts.requestReset(db, "nadie@ejemplo.com", null))();
     expect(received).toEqual([]);
     await expect(accounts.requestReset(db, "nadie@ejemplo.com", null)).rejects.toThrow("varios correos");
+  });
+});
+
+describe("secret word", () => {
+  const secret = { word: "Canción del Río", hint: "La que cantaba mi tía" };
+  const reset = (email: string, word: string, ip: string | null = null, next = "otra-clave-2") =>
+    recovery.resetWithSecret(db, { email, word, password: next }, ip);
+
+  it("changes the password, however it is typed, and closes the open sessions", async () => {
+    const user = await newUser("olga");
+    await expect(recovery.findHint(db, user.email)).rejects.toThrow("No encontramos una pista");
+    await expect(recovery.findHint(db, "nadie@ejemplo.com")).rejects.toThrow("No encontramos una pista");
+    await expect(reset(user.email, "decoy")).rejects.toThrow("no coincide");
+    await recovery.setSecret(db, user, secret, null);
+    expect(await recovery.findHint(db, "OLGA@ejemplo.com")).toBe(secret.hint);
+    const { token } = await auth.createSession(db, user.id);
+    expect((await auth.findSessionUser(db, token))?.secretHint).toBe(secret.hint);
+    const [row] = await db.select().from(users).where(eq(users.id, user.id));
+    expect(row!.secretHash).toMatch(/^scrypt/);
+    await expect(reset(user.email, "otra cosa")).rejects.toThrow("no coincide");
+    await expect(reset(user.email, secret.word, null, "cancion-del-rio")).rejects.toThrow("no puede ser igual");
+    await reset(user.email, "  cancion DEL rio");
+    expect(await auth.findSessionUser(db, token)).toBeNull();
+    await auth.checkLogin(db, { email: user.email, password: "otra-clave-2" });
+  });
+
+  it("refuses easy words, hints that tell the word, and a wrong password", async () => {
+    const user = await newUser("pablo-perez");
+    const save = (word: string, hint = "Una pista", typed: string | null = null) => recovery.setSecret(db, user, { word, hint }, typed);
+    await expect(save("a b c")).rejects.toThrow("al menos 6");
+    await expect(save("aaaaaaa")).rejects.toThrow("adivinar");
+    await expect(save("Firulais", "Se llama fírulaís")).rejects.toThrow("no puede contener");
+    await expect(save("pablo perez")).rejects.toThrow("tu nombre");
+    await expect(save(password)).rejects.toThrow("igual a tu contraseña");
+    await expect(save("Firulais", "Mi perro", "equivocada")).rejects.toThrow("La contraseña no coincide.");
+    await save("Firulais", "Mi perro", password);
+  });
+
+  it("allows few guesses, and keeps blocking from other places", async () => {
+    const user = await newUser("rita");
+    await recovery.setSecret(db, user, secret, null);
+    const guess = (ip: string) => reset(user.email, "adivinanza", ip);
+    for (let i = 0; i < 5; i++) await expect(guess("1.1.1.1")).rejects.toThrow("no coincide");
+    await expect(guess("1.1.1.1")).rejects.toThrow("Demasiados intentos");
+    for (let i = 0; i < 5; i++) await expect(guess("2.2.2.2")).rejects.toThrow("no coincide");
+    await expect(reset(user.email, secret.word, "3.3.3.3")).rejects.toThrow("Demasiados intentos");
+    await auth.checkLogin(db, { email: user.email, password });
+  }, 20_000);
+
+  it("knows when the password was just typed", async () => {
+    const { token } = await auth.createSession(db, manuel.id);
+    expect(await auth.isRecentSession(db, token)).toBe(true);
+    await db.update(sessions).set({ expiresAt: sql`${sessions.expiresAt} - interval '11 minutes'` });
+    expect(await auth.isRecentSession(db, token)).toBe(false);
   });
 });
 

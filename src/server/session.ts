@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { mustVerify } from "./accounts";
-import { createSession, deleteSession, findSessionUser, type User } from "./auth";
+import { createSession, deleteSession, findSessionUser, isRecentSession, type User } from "./auth";
 import { getDb } from "./db";
 
 const COOKIE = "session";
@@ -17,6 +17,11 @@ export async function requireUser(): Promise<User> {
   const user = (await currentUser()) ?? redirect("/entrar");
   if (mustVerify(user)) redirect("/verificar");
   return user;
+}
+
+export async function justSignedIn(): Promise<boolean> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return !!token && isRecentSession(await getDb(), token);
 }
 
 /** Railway's proxy says where a request comes from. Nobody says so on a person's own computer. */

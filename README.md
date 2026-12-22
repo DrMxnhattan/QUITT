@@ -23,7 +23,8 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 - Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación.
 
 - Un registro de quién agrega, cambia o elimina algo en cada cuenta.
-- Confirmación del correo y recuperación de contraseña, cuando hay un servicio de correo configurado.
+- Palabra secreta con pista para recuperar la contraseña sin correos.
+- Confirmación del correo y recuperación por correo, solo si se configura un servicio de correo.
 - Una copia de seguridad diaria, cuando hay un lugar donde guardarla.
 
 Aún no incluye avisos por correo de los pagos periódicos.
@@ -40,9 +41,9 @@ Usa una base de datos PostgreSQL y sirve la aplicación por HTTPS:
 
 En Railway, el servicio de la aplicación usa `npm run db:migrate` como «Pre-deploy Command» y `/entrar` como «Healthcheck Path», y toma `DATABASE_URL` del servicio de PostgreSQL.
 
-### Correos
+### Correos (opcional)
 
-Se envían con [Brevo](https://www.brevo.com). Define `BREVO_API_KEY` y `EMAIL_FROM` (un remitente verificado en Brevo). Los enlaces usan `APP_URL` o, en Railway, el dominio del servicio. Sin estas variables, QUITT funciona igual, pero no pide confirmar el correo ni permite recuperar la contraseña.
+Se envían con [Brevo](https://www.brevo.com). Define `BREVO_API_KEY` y `EMAIL_FROM` (un remitente verificado en Brevo). Los enlaces usan `APP_URL` o, en Railway, el dominio del servicio. Sin estas variables, QUITT funciona igual, pero no pide confirmar el correo, y la contraseña se recupera con la palabra secreta de cada persona.
 
 ### Copias de seguridad
 

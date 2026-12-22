@@ -11,6 +11,9 @@ export const users = pgTable("users", {
   /** Always stored in lower case. */
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  /** Of the word that lets them choose another password, kept like the password. Empty until they choose one, as is its hint. */
+  secretHash: text("secret_hash"),
+  secretHint: text("secret_hint"),
   /** Empty until the person opens a link sent to their email. */
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: createdAt(),

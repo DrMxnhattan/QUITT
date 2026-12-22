@@ -13,6 +13,7 @@ export async function fillRegistration(page: Page, name: string, email = newEmai
 export async function register(page: Page, name: string) {
   await page.goto("/registro");
   const email = await fillRegistration(page, name);
+  await page.getByRole("link", { name: "Ahora no" }).click();
   await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
   return email;
 }

@@ -39,6 +39,7 @@ test("agrupar cuentas, invitar por enlace y resolver el grupo", async ({ page, i
   await expect(laura.getByText("Andrés")).toHaveCount(0);
   await laura.getByRole("link", { name: "Crear mi usuario" }).click();
   await fillRegistration(laura, "Laura");
+  await laura.getByRole("link", { name: "Ahora no" }).click();
   await expect(laura.getByRole("radio", { name: /Manuel/ })).toBeDisabled();
   await expect(laura.getByRole("radio", { name: "Laura" })).toBeChecked();
   await shot(laura, "invitacion");

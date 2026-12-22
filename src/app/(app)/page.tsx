@@ -4,9 +4,12 @@ import { LedgerList } from "@/components/ledger-list";
 import { NewGroup } from "@/components/new-group";
 import { NewLedger } from "@/components/new-ledger";
 import { Notices } from "@/components/notices";
+import { canSendMail } from "@/server/mail";
 import { myGroups, myLedgers, myNotices } from "@/server/queries";
+import { requireUser } from "@/server/session";
 
 export default async function HomePage() {
+  const user = await requireUser();
   const groups = await myGroups();
   const ledgers = (await myLedgers()).filter((ledger) => !ledger.groupId);
   const total = [...groups, ...ledgers].reduce((sum, { myBalance }) => sum + myBalance, 0);
@@ -17,6 +20,13 @@ export default async function HomePage() {
         <h1>Inicio</h1>
         <div className="actions"><NewGroup /><NewLedger groups={groups.map(({ id, name }) => ({ id, name }))} /></div>
       </div>
+      {user.secretHint === null && !canSendMail() && (
+        <section className="card padded section">
+          <h2>Elige tu palabra secreta</h2>
+          <p className="secondary">Si olvidas tu contraseña, es la única forma de volver a entrar.</p>
+          <div className="actions"><Link className="button quiet" href="/palabra-secreta">Elegirla</Link></div>
+        </section>
+      )}
       <Notices notices={await myNotices()} />
       {isEmpty ? (
         <section className="card padded section">

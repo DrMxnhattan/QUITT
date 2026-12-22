@@ -10,10 +10,10 @@ import { sessions, users } from "./schema";
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 
-export type User = { id: string; name: string; email: string; verified: boolean };
+export type User = { id: string; name: string; email: string; verified: boolean; /** Of their secret word, or null without one. */ secretHint: string | null };
 
-const toUser = ({ id, name, email, emailVerifiedAt }: Omit<typeof users.$inferSelect, "passwordHash" | "createdAt">): User =>
-  ({ id, name, email, verified: emailVerifiedAt !== null });
+const toUser = ({ id, name, email, emailVerifiedAt, secretHint }: Omit<typeof users.$inferSelect, "passwordHash" | "secretHash" | "createdAt">): User =>
+  ({ id, name, email, verified: emailVerifiedAt !== null, secretHint });
 
 // Checked when the email is unknown, so that the answer takes as long as for a known one.
 let decoy: Promise<string> | undefined;
@@ -37,7 +37,7 @@ export async function registerUser(db: Db, input: { name: string; email: string;
 /** Failures of one email from one place, so that nobody can lock somebody else out from their own computer. */
 const loginKeys = (email: string, ip: string | null) => ({ here: `acceso:${email}:${ip}`, anywhere: `acceso:${email}` });
 
-export async function checkLogin(db: Db, input: { email: string; password: string }, ip: string | null = null): Promise<User> {
+export async function checkLogin(db: Db, input: { email: string; password: string }, ip: string | null = null, wrong = "El correo o la contraseña no coinciden."): Promise<User> {
   const email = input.email.toLowerCase();
   const { here, anywhere } = loginKeys(email, ip);
   const noted = await spend(db, [
@@ -55,7 +55,7 @@ export async function checkLogin(db: Db, input: { email: string; password: strin
     await giveBack(db, noted);
     throw error;
   }
-  if (!user || !matches) throw new UserError("El correo o la contraseña no coinciden.");
+  if (!user || !matches) throw new UserError(wrong);
   await giveBack(db, noted);
   await forget(db, [here]);
   if (isOutdated(user.passwordHash)) {
@@ -73,10 +73,16 @@ export async function createSession(db: Db, userId: string): Promise<{ token: st
 }
 
 export async function findSessionUser(db: Db, token: string): Promise<User | null> {
-  const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt })
+  const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt, secretHint: users.secretHint })
     .from(sessions).innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())));
   return user ? toUser(user) : null;
+}
+
+/** Whether the password was typed in the last minutes to open this session. */
+export async function isRecentSession(db: Db, token: string): Promise<boolean> {
+  const [session] = await db.select({ expiresAt: sessions.expiresAt }).from(sessions).where(eq(sessions.tokenHash, hashToken(token)));
+  return !!session && session.expiresAt.getTime() - SESSION_DAYS * DAY > Date.now() - 10 * 60 * 1000;
 }
 
 export async function deleteSession(db: Db, token: string): Promise<void> {
