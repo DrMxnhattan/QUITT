@@ -1,0 +1,141 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { UserError } from "@/lib/errors";
+import { MAX_AMOUNT } from "@/lib/money";
+import { readTheme } from "@/lib/theme";
+import { checkLogin, registerUser, type User } from "@/server/auth";
+import { getDb, type Db } from "@/server/db";
+import * as ledgers from "@/server/ledgers";
+import { endSession, requireUser, startSession } from "@/server/session";
+
+export type Result = { error?: string };
+export type AuthState = Result & { name?: string; email?: string };
+
+const id = z.uuid("Algo no coincide. Recarga la página.");
+const label = (what: string, length = 60) =>
+  z.string().trim().min(1, `Escribe ${what}.`).max(length, `Usa máximo ${length} caracteres.`);
+const email = z.string().trim().max(254).pipe(z.email("Revisa el correo."));
+const expenseInput = z.object({
+  title: label("el concepto", 100),
+  amount: z.number().int().min(1, "Escribe el valor.").max(MAX_AMOUNT, "El valor es demasiado grande."),
+  payerId: id,
+  participantIds: z.array(id).min(1, "Elige al menos una persona que haya participado.").max(100),
+  spentOn: z.iso.date("Revisa la fecha."),
+});
+
+async function attempt(run: () => Promise<void>): Promise<Result> {
+  try {
+    await run();
+    return {};
+  } catch (error) {
+    if (error instanceof UserError) return { error: error.message };
+    if (error instanceof z.ZodError) return { error: error.issues[0]?.message ?? "Revisa los datos." };
+    throw error;
+  }
+}
+
+/** Every change needs a signed-in user. The functions in `ledgers` then check access to the ledger itself. */
+async function change(run: (db: Db, user: User) => Promise<void>): Promise<Result> {
+  const user = await requireUser();
+  const result = await attempt(async () => run(await getDb(), user));
+  if (!result.error) refresh();
+  return result;
+}
+
+export async function register(_: AuthState, form: FormData): Promise<AuthState> {
+  const values = { name: String(form.get("name") ?? ""), email: String(form.get("email") ?? "") };
+  const result = await attempt(async () => {
+    const input = z.object({
+      name: label("tu nombre"), email,
+      password: z.string().min(8, "Usa al menos 8 caracteres en la contraseña.").max(200, "La contraseña es demasiado larga."),
+    }).parse({ ...values, password: form.get("password") });
+    await startSession((await registerUser(await getDb(), input)).id);
+  });
+  if (result.error) return { ...values, ...result };
+  redirect("/");
+}
+
+export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
+  const values = { email: String(form.get("email") ?? "") };
+  const result = await attempt(async () => {
+    const input = z.object({ email, password: z.string().min(1, "Escribe tu contraseña.").max(200) })
+      .parse({ ...values, password: form.get("password") });
+    await startSession((await checkLogin(await getDb(), input)).id);
+  });
+  if (result.error) return { ...values, ...result };
+  redirect("/");
+}
+
+export async function logOut(): Promise<void> {
+  await endSession();
+  redirect("/entrar");
+}
+
+export async function setTheme(theme: string): Promise<void> {
+  (await cookies()).set("tema", readTheme(theme), { sameSite: "lax", path: "/", maxAge: 365 * 24 * 60 * 60 });
+  refresh();
+}
+
+export async function createLedger(name: string, people: string[]): Promise<Result> {
+  const user = await requireUser();
+  let ledgerId = "";
+  const result = await attempt(async () => {
+    const input = z.object({ name: label("el nombre de la cuenta"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas.") })
+      .parse({ name, people });
+    ledgerId = await ledgers.createLedger(await getDb(), user, input);
+  });
+  if (result.error) return result;
+  redirect(`/cuentas/${ledgerId}`);
+}
+
+export async function renameLedger(ledgerId: string, name: string): Promise<Result> {
+  return change((db, user) => ledgers.renameLedger(db, user, id.parse(ledgerId), label("el nombre de la cuenta").parse(name)));
+}
+
+export async function deleteLedger(ledgerId: string): Promise<Result> {
+  const user = await requireUser();
+  const result = await attempt(async () => ledgers.deleteLedger(await getDb(), user, id.parse(ledgerId)));
+  if (result.error) return result;
+  redirect("/");
+}
+
+/** Without a `memberId`, adds a new person. */
+export async function saveMember(ledgerId: string, memberId: string | null, name: string): Promise<Result> {
+  return change((db, user) => {
+    const valid = label("el nombre").parse(name);
+    return memberId
+      ? ledgers.renameMember(db, user, id.parse(ledgerId), id.parse(memberId), valid)
+      : ledgers.addMember(db, user, id.parse(ledgerId), valid);
+  });
+}
+
+export async function removeMember(ledgerId: string, memberId: string): Promise<Result> {
+  return change((db, user) => ledgers.removeMember(db, user, id.parse(ledgerId), id.parse(memberId)));
+}
+
+/** Without an `expenseId`, adds a new expense. */
+export async function saveExpense(ledgerId: string, expenseId: string | null, input: ledgers.ExpenseInput): Promise<Result> {
+  return change((db, user) => {
+    const valid = expenseInput.parse(input);
+    return expenseId
+      ? ledgers.updateExpense(db, user, id.parse(ledgerId), id.parse(expenseId), valid)
+      : ledgers.addExpense(db, user, id.parse(ledgerId), valid);
+  });
+}
+
+export async function deleteExpense(ledgerId: string, expenseId: string): Promise<Result> {
+  return change((db, user) => ledgers.deleteExpense(db, user, id.parse(ledgerId), id.parse(expenseId)));
+}
+
+export async function markPaid(ledgerId: string, from: string, to: string, amount: number): Promise<Result> {
+  return change((db, user) =>
+    ledgers.markPaid(db, user, id.parse(ledgerId), z.object({ from: id, to: id, amount: z.number().int().positive() }).parse({ from, to, amount })));
+}
+
+export async function undoPayment(ledgerId: string, paymentId: string): Promise<Result> {
+  return change((db, user) => ledgers.undoPayment(db, user, id.parse(ledgerId), id.parse(paymentId)));
+}

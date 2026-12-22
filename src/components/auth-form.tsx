@@ -1,0 +1,44 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { logIn, register } from "@/app/actions";
+
+export function AuthForm({ mode }: { mode: "entrar" | "registro" }) {
+  const isNew = mode === "registro";
+  const [state, action, pending] = useActionState(isNew ? register : logIn, {});
+  return (
+    <main className="welcome">
+      <div className="stack">
+        <div>
+          <p className="secondary">Parejo</p>
+          <h1>{isNew ? "Crea tu usuario" : "Entra a tus cuentas"}</h1>
+        </div>
+        <form action={action}>
+          {state.error && <p className="error" role="alert">{state.error}</p>}
+          {isNew && (
+            <div className="field">
+              <label htmlFor="name">Nombre</label>
+              <input className="input" id="name" name="name" autoComplete="name" maxLength={60} required defaultValue={state.name} />
+            </div>
+          )}
+          <div className="field">
+            <label htmlFor="email">Correo</label>
+            <input className="input" id="email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Contraseña</label>
+            <input className="input" id="password" name="password" type="password" required
+              autoComplete={isNew ? "new-password" : "current-password"} minLength={isNew ? 8 : undefined} />
+            {isNew && <p className="secondary">Mínimo 8 caracteres.</p>}
+          </div>
+          <button className="button" disabled={pending}>{isNew ? "Crear usuario" : "Entrar"}</button>
+        </form>
+        <p>
+          {isNew ? "¿Ya tienes usuario? " : "¿Primera vez aquí? "}
+          <Link className="link" href={isNew ? "/entrar" : "/registro"}>{isNew ? "Entra" : "Crea tu usuario"}</Link>
+        </p>
+      </div>
+    </main>
+  );
+}
