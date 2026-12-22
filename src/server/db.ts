@@ -26,15 +26,15 @@ async function openServerDb(url: string): Promise<Db> {
 }
 
 // Kept on globalThis because development reloads this module, and a local folder allows one connection.
-const shared = globalThis as typeof globalThis & { tricountDb?: Promise<Db> };
+const shared = globalThis as typeof globalThis & { quittDb?: Promise<Db> };
 
 export function getDb(): Promise<Db> {
-  if (!shared.tricountDb) {
+  if (!shared.quittDb) {
     const url = process.env.DATABASE_URL;
-    shared.tricountDb = url
+    shared.quittDb = url
       ? openServerDb(url)
       : openLocalDb(process.env.LOCAL_DB_DIR ?? path.join(process.cwd(), ".data", "db"));
-    shared.tricountDb.catch(() => { shared.tricountDb = undefined; });
+    shared.quittDb.catch(() => { shared.quittDb = undefined; });
   }
-  return shared.tricountDb;
+  return shared.quittDb;
 }

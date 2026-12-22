@@ -11,7 +11,7 @@ export function AuthForm({ mode }: { mode: "entrar" | "registro" }) {
     <main className="welcome">
       <div className="stack">
         <div>
-          <p className="secondary">Parejo</p>
+          <p className="secondary">QUITT</p>
           <h1>{isNew ? "Crea tu usuario" : "Entra a tus cuentas"}</h1>
         </div>
         <form action={action}>

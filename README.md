@@ -1,6 +1,6 @@
-# Parejo (tricount_v2)
+# QUITT
 
-Aplicación web para dividir gastos entre varias personas. «Parejo» es un nombre provisional.
+Aplicación web para dividir gastos entre varias personas.
 
 ## Abrirla en tu computador
 

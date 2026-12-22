@@ -5,7 +5,7 @@ import { readTheme } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Parejo", template: "%s, Parejo" },
+  title: { default: "QUITT", template: "%s, QUITT" },
   description: "Divide gastos y queda en cero con los demás.",
 };
 

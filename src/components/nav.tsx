@@ -9,7 +9,7 @@ export function Nav({ ledgers }: { ledgers: { id: string; name: string }[] }) {
   const inLedgers = path === "/" || path.startsWith("/cuentas/");
   return (
     <nav className="nav" aria-label="Principal">
-      <div className="brand only-wide">Parejo</div>
+      <div className="brand only-wide">QUITT</div>
       <Link className="nav-link" href="/" aria-current={inLedgers ? "page" : undefined}><Icon name="home" />Inicio</Link>
       <Link className="nav-link" href="/mi-cuenta" aria-current={path === "/mi-cuenta" ? "page" : undefined}><Icon name="person" />Mi cuenta</Link>
       {ledgers.length > 0 && <div className="nav-title secondary only-wide">Cuentas</div>}
