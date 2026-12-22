@@ -1,48 +1,51 @@
 import Link from "next/link";
 import { Balance, balanceWord } from "@/components/balance";
+import { LedgerList } from "@/components/ledger-list";
+import { NewGroup } from "@/components/new-group";
 import { NewLedger } from "@/components/new-ledger";
-import { formatMoney } from "@/lib/money";
-import { myLedgers } from "@/server/queries";
+import { myGroups, myLedgers } from "@/server/queries";
 
 export default async function HomePage() {
-  const ledgers = await myLedgers();
-  const total = ledgers.reduce((sum, ledger) => sum + ledger.myBalance, 0);
+  const groups = await myGroups();
+  const ledgers = (await myLedgers()).filter((ledger) => !ledger.groupId);
+  const total = [...groups, ...ledgers].reduce((sum, { myBalance }) => sum + myBalance, 0);
+  const isEmpty = groups.length + ledgers.length === 0;
   return (
     <div className="stack">
-      <div className="bar"><h1>Inicio</h1><NewLedger /></div>
-      {ledgers.length === 0 ? (
+      <div className="bar">
+        <h1>Inicio</h1>
+        <div className="actions"><NewGroup /><NewLedger groups={groups.map(({ id, name }) => ({ id, name }))} /></div>
+      </div>
+      {isEmpty ? (
         <section className="card padded section">
           <h2>Crea tu primera cuenta</h2>
-          <p className="secondary">Ponle un nombre, escribe quiénes participan y empieza a registrar gastos.</p>
+          <p className="secondary">Ponle un nombre, escribe quiénes participan y empieza a registrar gastos. Si es un viaje con varias cuentas, crea primero un grupo.</p>
         </section>
       ) : (
-        <>
-          <section className="card padded">
-            <p className="secondary">Tu saldo total</p>
-            <p><Balance amount={total} large /></p>
-            <p className="secondary">{total > 0 ? "A tu favor" : total < 0 ? "Por pagar" : "Estás en cero"}</p>
-          </section>
-          <section className="section">
-            <h2>Cuentas</h2>
-            <ul className="card list">
-              {ledgers.map((ledger) => {
-                const people = ledger.members.length;
-                const spent = ledger.expenses.reduce((sum, e) => sum + e.amount, 0);
-                return (
-                  <li key={ledger.id}>
-                    <Link className="row" href={`/cuentas/${ledger.id}`}>
-                      <span className="grow">
-                        <span className="strong">{ledger.name}</span>
-                        <span className="secondary">{people} {people === 1 ? "persona" : "personas"}, {formatMoney(spent)} en gastos</span>
-                      </span>
-                      <span className="end"><Balance amount={ledger.myBalance} /><span className="secondary">{balanceWord(ledger.myBalance)}</span></span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        </>
+        <section className="card padded">
+          <p className="secondary">Tu saldo total</p>
+          <p><Balance amount={total} large /></p>
+          <p className="secondary">{total > 0 ? "A tu favor" : total < 0 ? "Por pagar" : "Estás en cero"}</p>
+        </section>
+      )}
+      {groups.length > 0 && (
+        <section className="section">
+          <h2>Grupos</h2>
+          <div className="tiles">
+            {groups.map((group) => (
+              <Link key={group.id} className="card tile" href={`/grupos/${group.id}`}>
+                <span>
+                  <span className="tile-name">{group.name}</span>
+                  <span className="secondary">{group.ledgers.length} {group.ledgers.length === 1 ? "cuenta" : "cuentas"}, {group.people.length} {group.people.length === 1 ? "persona" : "personas"}</span>
+                </span>
+                <span className="bar"><span className="secondary">{balanceWord(group.myBalance)}</span><Balance amount={group.myBalance} /></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {ledgers.length > 0 && (
+        <section className="section"><h2>{groups.length > 0 ? "Cuentas sueltas" : "Cuentas"}</h2><LedgerList ledgers={ledgers} /></section>
       )}
     </div>
   );

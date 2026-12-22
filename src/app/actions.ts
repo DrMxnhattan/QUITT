@@ -5,15 +5,25 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { UserError } from "@/lib/errors";
+import { PAYMENT_TYPES, isInPerson, type PaymentType } from "@/lib/payment-types";
 import { MAX_AMOUNT } from "@/lib/money";
 import { readTheme } from "@/lib/theme";
 import { checkLogin, registerUser, type User } from "@/server/auth";
 import { getDb, type Db } from "@/server/db";
+import * as groups from "@/server/groups";
+import * as invites from "@/server/invites";
 import * as ledgers from "@/server/ledgers";
+import * as methods from "@/server/payment-methods";
 import { endSession, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
 export type AuthState = Result & { name?: string; email?: string };
+
+/** Where to go after signing in: only back to an invitation, never to an address someone else chose. */
+const nextPath = (form: FormData) => {
+  const next = String(form.get("next") ?? "");
+  return /^\/unirse\/[0-9a-f]{32}$/.test(next) ? next : "/";
+};
 
 const id = z.uuid("Algo no coincide. Recarga la página.");
 const label = (what: string, length = 60) =>
@@ -56,7 +66,7 @@ export async function register(_: AuthState, form: FormData): Promise<AuthState>
     await startSession((await registerUser(await getDb(), input)).id);
   });
   if (result.error) return { ...values, ...result };
-  redirect("/");
+  redirect(nextPath(form));
 }
 
 export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
@@ -67,7 +77,7 @@ export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
     await startSession((await checkLogin(await getDb(), input)).id);
   });
   if (result.error) return { ...values, ...result };
-  redirect("/");
+  redirect(nextPath(form));
 }
 
 export async function logOut(): Promise<void> {
@@ -80,20 +90,22 @@ export async function setTheme(theme: string): Promise<void> {
   refresh();
 }
 
-export async function createLedger(name: string, people: string[]): Promise<Result> {
+export async function createLedger(name: string, people: string[], groupId: string | null): Promise<Result> {
   const user = await requireUser();
   let ledgerId = "";
   const result = await attempt(async () => {
-    const input = z.object({ name: label("el nombre de la cuenta"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas.") })
-      .parse({ name, people });
+    const input = z.object({ name: label("el nombre de la cuenta"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable() })
+      .parse({ name, people, groupId });
     ledgerId = await ledgers.createLedger(await getDb(), user, input);
   });
   if (result.error) return result;
   redirect(`/cuentas/${ledgerId}`);
 }
 
-export async function renameLedger(ledgerId: string, name: string): Promise<Result> {
-  return change((db, user) => ledgers.renameLedger(db, user, id.parse(ledgerId), label("el nombre de la cuenta").parse(name)));
+export async function updateLedger(ledgerId: string, name: string, groupId: string | null): Promise<Result> {
+  return change((db, user) => ledgers.updateLedger(db, user, id.parse(ledgerId), {
+    name: label("el nombre de la cuenta").parse(name), groupId: id.nullable().parse(groupId),
+  }));
 }
 
 export async function deleteLedger(ledgerId: string): Promise<Result> {
@@ -138,4 +150,79 @@ export async function markPaid(ledgerId: string, from: string, to: string, amoun
 
 export async function undoPayment(ledgerId: string, paymentId: string): Promise<Result> {
   return change((db, user) => ledgers.undoPayment(db, user, id.parse(ledgerId), id.parse(paymentId)));
+}
+
+export async function createGroup(name: string): Promise<Result> {
+  const user = await requireUser();
+  let groupId = "";
+  const result = await attempt(async () => {
+    groupId = await groups.createGroup(await getDb(), user, label("el nombre del grupo").parse(name));
+  });
+  if (result.error) return result;
+  redirect(`/grupos/${groupId}`);
+}
+
+export async function renameGroup(groupId: string, name: string): Promise<Result> {
+  return change((db, user) => groups.renameGroup(db, user, id.parse(groupId), label("el nombre del grupo").parse(name)));
+}
+
+export async function deleteGroup(groupId: string): Promise<Result> {
+  const user = await requireUser();
+  const result = await attempt(async () => groups.deleteGroup(await getDb(), user, id.parse(groupId)));
+  if (result.error) return result;
+  redirect("/");
+}
+
+/** `from` and `to` are the keys that `findPeople` gives. */
+export async function markGroupPaid(groupId: string, from: string, to: string, amount: number): Promise<Result> {
+  const key = z.string().max(200);
+  return change((db, user) => groups.markGroupPaid(db, user, id.parse(groupId),
+    z.object({ from: key, to: key, amount: z.number().int().positive() }).parse({ from, to, amount })));
+}
+
+export async function undoGroupPayment(groupId: string, paymentId: string): Promise<Result> {
+  return change((db, user) => groups.undoGroupPayment(db, user, id.parse(groupId), id.parse(paymentId)));
+}
+
+export async function closeGroup(groupId: string): Promise<Result> {
+  return change((db, user) => groups.closeGroup(db, user, id.parse(groupId)));
+}
+
+export async function reopenGroup(groupId: string, settlementId: string): Promise<Result> {
+  return change((db, user) => groups.reopenGroup(db, user, id.parse(groupId), id.parse(settlementId)));
+}
+
+export async function acceptInvite(code: string, choice: { memberId: string } | { name: string }): Promise<Result> {
+  const user = await requireUser();
+  let ledgerId = "";
+  const result = await attempt(async () => {
+    const valid = z.union([z.object({ memberId: id }), z.object({ name: label("tu nombre o un seudónimo") })]).parse(choice);
+    ledgerId = await invites.acceptInvite(await getDb(), user, z.string().max(100).parse(code), valid);
+  });
+  if (result.error) return result;
+  redirect(`/cuentas/${ledgerId}`);
+}
+
+export async function renewInvite(ledgerId: string): Promise<Result> {
+  return change((db, user) => invites.renewInvite(db, user, id.parse(ledgerId)));
+}
+
+export async function unlinkMember(ledgerId: string, memberId: string): Promise<Result> {
+  return change((db, user) => invites.unlinkMember(db, user, id.parse(ledgerId), id.parse(memberId)));
+}
+
+export async function addPaymentMethod(type: PaymentType, detail: string): Promise<Result> {
+  return change((db, user) => {
+    const input = z.object({ type: z.enum(PAYMENT_TYPES), detail: z.string().trim().max(200, "Usa máximo 200 caracteres.") }).parse({ type, detail });
+    if (!input.detail && !isInPerson(input.type)) throw new UserError("Escribe el dato para pagarte.");
+    return methods.addMethod(db, user, input);
+  });
+}
+
+export async function preferPaymentMethod(methodId: string): Promise<Result> {
+  return change((db, user) => methods.preferMethod(db, user, id.parse(methodId)));
+}
+
+export async function deletePaymentMethod(methodId: string): Promise<Result> {
+  return change((db, user) => methods.deleteMethod(db, user, id.parse(methodId)));
 }

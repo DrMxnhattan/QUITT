@@ -109,10 +109,11 @@ describe("invites", () => {
     const c = await ledgers.createLedger(db, manuel, { name: "Taxi", people: ["Andrés"], groupId: id });
     expect(await ledgers.getLedger(db, laura, a)).toBeNull();
     expect(await groups.getGroup(db, laura, id)).toBeNull();
-    const { inviteCode } = await ledger(a);
+    const inviteCode = (await ledger(a)).inviteCode!;
     await invites.acceptInvite(db, laura, inviteCode, { memberId: await memberId(a, "Laura") });
     expect((await ledger(b)).members[1]!.userId).toBe(laura.id);
     expect((await group(id, laura)).ledgers.length).toBe(3);
+    expect(await ledger(c, laura)).toMatchObject({ canEdit: false, inviteCode: null });
     await expect(ledgers.addMember(db, laura, c, "X")).rejects.toThrow("Solo quienes participan");
     await expect(ledgers.renameLedger(db, laura, a, "X")).rejects.toThrow("Solo quien creó");
     await expect(invites.acceptInvite(db, otra, inviteCode, { memberId: await memberId(a, "Laura") })).rejects.toThrow("ya está asociado");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { logIn, register } from "@/app/actions";
 
-export function AuthForm({ mode }: { mode: "entrar" | "registro" }) {
+export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: string }) {
   const isNew = mode === "registro";
   const [state, action, pending] = useActionState(isNew ? register : logIn, {});
   return (
@@ -15,6 +15,7 @@ export function AuthForm({ mode }: { mode: "entrar" | "registro" }) {
           <h1>{isNew ? "Crea tu usuario" : "Entra a tus cuentas"}</h1>
         </div>
         <form action={action}>
+          {next && <input type="hidden" name="next" value={next} />}
           {state.error && <p className="error" role="alert">{state.error}</p>}
           {isNew && (
             <div className="field">
@@ -36,7 +37,7 @@ export function AuthForm({ mode }: { mode: "entrar" | "registro" }) {
         </form>
         <p>
           {isNew ? "¿Ya tienes usuario? " : "¿Primera vez aquí? "}
-          <Link className="link" href={isNew ? "/entrar" : "/registro"}>{isNew ? "Entra" : "Crea tu usuario"}</Link>
+          <Link className="link" href={{ pathname: isNew ? "/entrar" : "/registro", query: next ? { next } : {} }}>{isNew ? "Entra" : "Crea tu usuario"}</Link>
         </p>
       </div>
     </main>

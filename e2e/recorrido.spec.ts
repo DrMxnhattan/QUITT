@@ -1,16 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-const newEmail = () => `prueba-${crypto.randomUUID()}@ejemplo.com`;
-
-async function register(page: Page, name: string, email = newEmail()) {
-  await page.goto("/registro");
-  await page.getByLabel("Nombre").fill(name);
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill("clave-larga-1");
-  await page.getByRole("button", { name: "Crear usuario" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio" })).toBeVisible();
-  return email;
-}
+import { expect, test } from "@playwright/test";
+import { register } from "./ayudas";
 
 test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, browser }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/pantallas/${info.project.name}-${name}.png` });

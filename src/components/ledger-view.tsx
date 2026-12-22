@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { deleteLedger, removeMember, renameLedger, saveMember } from "@/app/actions";
+import { removeMember, saveMember, unlinkMember } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Expense, Ledger, Member } from "@/server/ledgers";
 import { Balance } from "./balance";
 import { ExpenseSheet } from "./expense-sheet";
+import { InviteButton } from "./invite-button";
+import { LedgerSheet } from "./ledger-sheet";
 import { NameSheet } from "./name-sheet";
+import type { Extra } from "./sheet";
 
 const TABS = { expenses: "Gastos", balances: "Saldos", people: "Personas" } as const;
 type Tab = keyof typeof TABS;
 type OpenSheet = { kind: "expense"; expense?: Expense } | { kind: "member"; member?: Member } | { kind: "ledger" };
 
-type Props = { ledger: Ledger; myId: string | null; isOwner: boolean; today: string };
+type Props = { ledger: Ledger; myId: string | null; isOwner: boolean; groups: { id: string; name: string }[]; today: string };
 
-export function LedgerView({ ledger, myId, isOwner, today }: Props) {
+export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
   const [tab, setTab] = useState<Tab>("expenses");
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const close = () => setSheet(null);
@@ -24,6 +27,13 @@ export function LedgerView({ ledger, myId, isOwner, today }: Props) {
   const names = new Map(ledger.members.map((m) => [m.id, m.name]));
   const spent = ledger.expenses.reduce((sum, e) => sum + e.amount, 0);
   const people = ledger.members.length;
+
+  const memberExtras = (member?: Member): Extra[] => {
+    if (!member || member.userId === ledger.ownerId) return [];
+    const remove = { label: "Quitar de la cuenta", confirm: "Toca otra vez para quitarla", run: () => removeMember(ledger.id, member.id) };
+    const unlink = { label: "Desasociar su usuario", confirm: "Dejará de ver la cuenta. Toca otra vez", run: () => unlinkMember(ledger.id, member.id) };
+    return isOwner && member.userId ? [unlink, remove] : [remove];
+  };
 
   const describe = (expense: Expense) => {
     const list = expense.shares.map((s) => (s.memberId === myId ? "tú" : names.get(s.memberId)!));
@@ -40,9 +50,11 @@ export function LedgerView({ ledger, myId, isOwner, today }: Props) {
         </div>
         <div className="actions">
           <Link className="button quiet" href={`/cuentas/${ledger.id}/resolver`}>Resolver</Link>
-          <button className="button" onClick={() => setSheet({ kind: "expense" })}>Agregar gasto</button>
+          {ledger.canEdit && <button className="button" onClick={() => setSheet({ kind: "expense" })}>Agregar gasto</button>}
         </div>
       </div>
+
+      {!ledger.canEdit && <p className="card padded secondary">No participas en esta cuenta. La ves porque es del mismo grupo.</p>}
 
       <div className="segments only-phone" role="group" aria-label="Qué ver">
         {(Object.keys(TABS) as Tab[]).map((key) => (
@@ -61,7 +73,7 @@ export function LedgerView({ ledger, myId, isOwner, today }: Props) {
                 const mine = expense.shares.find((s) => s.memberId === myId);
                 return (
                   <li key={expense.id}>
-                    <button className="row" onClick={() => setSheet({ kind: "expense", expense })}>
+                    <button className="row" disabled={!ledger.canEdit} onClick={() => setSheet({ kind: "expense", expense })}>
                       <span className="grow">
                         <span className="strong">{expense.title}</span>
                         <span className="secondary">{expense.payerId === myId ? "Pagaste tú" : `Pagó ${names.get(expense.payerId)}`}, {formatDate(expense.spentOn)}</span>
@@ -96,18 +108,19 @@ export function LedgerView({ ledger, myId, isOwner, today }: Props) {
             <ul className="card list">
               {ledger.members.map((m) => (
                 <li key={m.id}>
-                  <button className="row" onClick={() => setSheet({ kind: "member", member: m })}>
+                  <button className="row" disabled={!ledger.canEdit} onClick={() => setSheet({ kind: "member", member: m })}>
                     <span className={`avatar${m.userId ? " linked" : ""}`} aria-hidden="true">{[...m.name][0]?.toUpperCase()}</span>
                     <span className="grow">
                       <span>{m.name}</span>
                       <span className="secondary">{m.id === myId ? "Eres tú" : m.userId ? "Con usuario" : "Sin usuario todavía"}</span>
                     </span>
-                    <span className="secondary">Editar</span>
+                    {ledger.canEdit && <span className="secondary">Editar</span>}
                   </button>
                 </li>
               ))}
             </ul>
-            <button className="button quiet" onClick={() => setSheet({ kind: "member" })}>Agregar persona</button>
+            {ledger.inviteCode && <InviteButton code={ledger.inviteCode} ledgerName={ledger.name} />}
+            {ledger.canEdit && <button className="button quiet" onClick={() => setSheet({ kind: "member" })}>Agregar persona</button>}
           </section>
         </div>
       </div>
@@ -118,13 +131,10 @@ export function LedgerView({ ledger, myId, isOwner, today }: Props) {
       {sheet?.kind === "member" && (
         <NameSheet title={sheet.member ? "Editar persona" : "Agregar persona"} initial={sheet.member?.name} onClose={close}
           onSave={(name) => saveMember(ledger.id, sheet.member?.id ?? null, name)}
-          remove={sheet.member && sheet.member.userId !== ledger.ownerId
-            ? { label: "Quitar de la cuenta", confirm: "Toca otra vez para quitarla", run: () => removeMember(ledger.id, sheet.member!.id) }
-            : undefined} />
+          extras={memberExtras(sheet.member)} />
       )}
       {sheet?.kind === "ledger" && (
-        <NameSheet title="Editar cuenta" initial={ledger.name} onClose={close} onSave={(name) => renameLedger(ledger.id, name)}
-          remove={{ label: "Eliminar cuenta", confirm: "Se borrarán todos sus gastos. Toca otra vez", run: () => deleteLedger(ledger.id) }} />
+        <LedgerSheet ledger={ledger} groups={groups} onClose={close} />
       )}
     </>
   );

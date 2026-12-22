@@ -3,7 +3,9 @@
 import { useState, useTransition, type ReactNode } from "react";
 import type { Result } from "@/app/actions";
 
-export function ActionButton({ action, className, children }: { action: () => Promise<Result>; className: string; children: ReactNode }) {
+type Props = { action: () => Promise<Result>; className: string; label?: string; children: ReactNode };
+
+export function ActionButton({ action, className, label, children }: Props) {
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const run = () => startTransition(async () => {
@@ -16,7 +18,7 @@ export function ActionButton({ action, className, children }: { action: () => Pr
   return (
     <>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className={className} disabled={pending} onClick={run}>{children}</button>
+      <button className={className} disabled={pending} aria-label={label} onClick={run}>{children}</button>
     </>
   );
 }

@@ -15,9 +15,14 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 
 ## Qué incluye
 
-Fase 1: registro, cuentas, personas, gastos divididos en partes iguales, saldos y resolver una cuenta.
+- Registro, cuentas, personas, gastos divididos en partes iguales y saldos.
+- Grupos de cuentas, que se resuelven con una sola tanda de transferencias.
+- Enlace de invitación, para que cada persona se asocie a su nombre o se agregue.
+- Opciones de pago en el perfil, visibles para quien tiene que pagar.
 
-Aún no incluye el enlace de invitación, los grupos, las opciones de pago, los pagos periódicos ni la recuperación de contraseña.
+Aún no incluye los pagos periódicos con avisos ni la recuperación de contraseña.
+
+Mientras la aplicación corra solo en tu computador, los enlaces de invitación solo abren allí. Para compartirlos hay que publicarla.
 
 ## Publicarla
 

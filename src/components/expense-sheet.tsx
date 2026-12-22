@@ -24,7 +24,7 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
   return (
     <Sheet title={expense ? "Editar gasto" : "Nuevo gasto"} onClose={onClose}
       onSubmit={() => saveExpense(ledgerId, expense?.id ?? null, { title, amount, payerId, participantIds, spentOn })}
-      remove={expense && { label: "Eliminar gasto", confirm: "Toca otra vez para eliminarlo", run: () => deleteExpense(ledgerId, expense.id) }}>
+      extras={expense && [{ label: "Eliminar gasto", confirm: "Toca otra vez para eliminarlo", run: () => deleteExpense(ledgerId, expense.id) }]}>
       <div className="field">
         <label htmlFor="expense-title">Concepto</label>
         <input className="input" id="expense-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required placeholder="Por ejemplo, Almuerzo" />

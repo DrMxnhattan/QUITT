@@ -8,3 +8,7 @@ export function formatDate(day: string): string {
     new Date(day + "T00:00:00Z"),
   );
 }
+
+export function formatInstant(instant: Date): string {
+  return new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" }).format(instant);
+}

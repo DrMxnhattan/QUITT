@@ -10,7 +10,9 @@ export type Member = { id: string; name: string; userId: string | null };
 export type Expense = { id: string; title: string; amount: number; payerId: string; spentOn: string; shares: Share[] };
 export type Payment = Transfer & { id: string };
 export type Ledger = {
-  id: string; name: string; ownerId: string; groupId: string | null; inviteCode: string;
+  id: string; name: string; ownerId: string; groupId: string | null;
+  /** Only for people who can change the ledger. */
+  inviteCode: string | null;
   /** False for people who see this ledger only because they are in another one of its group. */
   canEdit: boolean;
   members: Member[]; expenses: Expense[]; payments: Payment[];
@@ -64,7 +66,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     };
     const balances = computeBalances({ memberIds: own.members.map((m) => m.id), ...own, adjustments: adjusted.filter((a) => a.ledgerId === id) });
     const canEdit = ownerId === user.id || own.members.some((m) => m.userId === user.id);
-    return { id, name, ownerId, groupId, inviteCode, canEdit, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
+    return { id, name, ownerId, groupId, inviteCode: canEdit ? inviteCode : null, canEdit, ...own, balances: Object.fromEntries(balances), plan: planTransfers(balances) };
   });
 }
 
@@ -210,6 +212,13 @@ export async function removeMember(db: Db, user: User, ledgerId: string, memberI
         .where(or(eq(groupPayments.fromId, memberId), eq(groupPayments.toId, memberId))).limit(1)).length > 0;
     if (used) throw new UserError("Esta persona ya tiene gastos o pagos. Quítala de ellos primero.");
     await tx.delete(members).where(eq(members.id, memberId));
+  });
+}
+
+export async function updateLedger(db: Db, user: User, ledgerId: string, input: { name: string; groupId: string | null }): Promise<void> {
+  await db.transaction(async (tx) => {
+    await moveLedger(tx, user, ledgerId, input.groupId);
+    await renameLedger(tx, user, ledgerId, input.name);
   });
 }
 

@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   poweredByHeader: false,
   agentRules: false,
+  experimental: { agentUpgrade: false },
   headers: async () => [{
     source: "/:path*",
     headers: [
