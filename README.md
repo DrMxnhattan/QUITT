@@ -34,6 +34,8 @@ Usa una base de datos PostgreSQL y sirve la aplicación por HTTPS:
 2. Ejecuta `npm run db:migrate` con cada versión nueva.
 3. Ejecuta `npm run build` y luego `npm run start`.
 
+En Railway, el servicio de la aplicación usa `npm run db:migrate` como «Pre-deploy Command» y `/entrar` como «Healthcheck Path», y toma `DATABASE_URL` del servicio de PostgreSQL.
+
 ## Para desarrollar
 
 - `src/lib/balances.ts`: división de gastos, saldos y transferencias.

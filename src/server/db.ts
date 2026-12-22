@@ -22,7 +22,10 @@ export async function openLocalDb(folder?: string): Promise<Db> {
 async function openServerDb(url: string): Promise<Db> {
   const { Pool } = await import("pg");
   const { drizzle } = await import("drizzle-orm/node-postgres");
-  return drizzle(new Pool({ connectionString: url }), { schema });
+  const pool = new Pool({ connectionString: url });
+  // The server can close idle connections, for example when it restarts. Without a listener, that ends this process.
+  pool.on("error", (error) => console.error("Se cerró una conexión con la base de datos:", error.message));
+  return drizzle(pool, { schema });
 }
 
 // Kept on globalThis because development reloads this module, and a local folder allows one connection.
