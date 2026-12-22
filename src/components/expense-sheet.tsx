@@ -45,7 +45,7 @@ export function ExpenseSheet({ ledgerId, members, myId, today, expense, onClose 
         <input className="input" id="expense-date" type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
       </div>
       <SplitFields members={members} myId={myId} amount={amount} payerId={payerId} onPayer={setPayerId} participantIds={participantIds} onParticipants={setParticipantIds} />
-      <ReceiptField current={expense?.receipt ?? null} choice={receipt} onChange={setReceipt} />
+      <ReceiptField current={expense?.receipt ?? null} href={expense && `/soportes/${expense.id}`} choice={receipt} onChange={setReceipt} />
     </Sheet>
   );
 }
