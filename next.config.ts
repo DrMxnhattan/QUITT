@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   // PGlite loads its WebAssembly files from its own package folder.
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   poweredByHeader: false,
+  agentRules: false,
   headers: async () => [{
     source: "/:path*",
     headers: [
