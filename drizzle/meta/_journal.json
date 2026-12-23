@@ -43,6 +43,13 @@
       "when": 1797958137212,
       "tag": "0005_palabra_secreta",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798036147300,
+      "tag": "0006_repartos",
+      "breakpoints": true
     }
   ]
 }

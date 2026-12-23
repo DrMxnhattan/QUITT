@@ -67,6 +67,26 @@ describe("ledgers", () => {
       .rejects.toThrow("no está en el quitt");
   });
 
+  it("splits by parts and by amounts, and remembers how", async () => {
+    const { id, ids: [m, l, a] } = await newLedger();
+    const base = { title: "Cena", payerId: m, spentOn: "2026-12-22", amount: 90_000, participantIds: [m, l, a] };
+    await ledgers.addExpense(db, owner, id, { ...base, mode: "parts", values: { [m]: 1, [l]: 2, [a]: 3 } });
+    let ledger = await read(id);
+    const expenseId = ledger.expenses[0]!.id;
+    expect(ledger.balances).toEqual({ [m]: 75_000, [l]: -30_000, [a]: -45_000 });
+    expect(ledger.expenses[0]!.split).toBe("parts");
+    expect(ledger.expenses[0]!.shares.find((s) => s.memberId === a)).toEqual({ memberId: a, amount: 45_000, parts: 3 });
+    await ledgers.updateExpense(db, owner, id, expenseId, { ...base, mode: "amounts", values: { [m]: 10_000, [l]: 80_000, [a]: 0 } });
+    ledger = await read(id);
+    expect(ledger.balances).toEqual({ [m]: 80_000, [l]: -80_000, [a]: 0 });
+    expect(ledger.expenses[0]!.split).toBe("amounts");
+    await expect(ledgers.updateExpense(db, owner, id, expenseId, { ...base, mode: "amounts", values: { [m]: 1 } })).rejects.toThrow("suman $ 1");
+    await ledgers.updateExpense(db, owner, id, expenseId, base);
+    ledger = await read(id);
+    expect(ledger.expenses[0]!.split).toBe("equal");
+    expect(ledger.balances).toEqual({ [m]: 60_000, [l]: -30_000, [a]: -30_000 });
+  });
+
   it("adds, edits, settles, undoes and deletes", async () => {
     const { id, ids: [m, l, a] } = await newLedger();
     const base = { title: "Cena", payerId: m, spentOn: "2026-12-22" };

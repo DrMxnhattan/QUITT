@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, customType, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { SPLIT_MODES } from "../lib/split";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -111,6 +112,8 @@ export const expenses = pgTable("expenses", {
   amount: pesos(),
   payerId: uuid("payer_id").notNull().references(() => members.id),
   spentOn: date("spent_on", { mode: "string" }).notNull(),
+  /** How the shares were worked out, to edit them the same way. */
+  split: text("split", { enum: SPLIT_MODES }).notNull().default("equal"),
   /** The recurring expense that made this one. */
   recurringId: uuid("recurring_id").references(() => recurring.id, { onDelete: "set null" }),
   createdAt: createdAt(),
@@ -120,6 +123,8 @@ export const expenseShares = pgTable("expense_shares", {
   expenseId: uuid("expense_id").notNull().references(() => expenses.id, { onDelete: "cascade" }),
   memberId: uuid("member_id").notNull().references(() => members.id),
   amount: pesos(),
+  /** How many times this person counts, when it is split by parts. */
+  parts: integer("parts"),
 }, (t) => [primaryKey({ columns: [t.expenseId, t.memberId] })]);
 
 const bytea = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });

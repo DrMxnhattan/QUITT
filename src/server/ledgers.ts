@@ -4,6 +4,7 @@ import { computeBalances, planTransfers, splitEqually, type Share, type Transfer
 import type { Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
+import { sharesOf, type ExpenseShare, type Split, type SplitMode } from "@/lib/split";
 import { describeChanges, describeExpense, nameOf, note } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
@@ -12,7 +13,7 @@ import { adjustments, expenseShares, expenses, groupPayments, groups, ledgers, m
 
 export type Member = { id: string; name: string; userId: string | null };
 export type Expense = {
-  id: string; title: string; amount: number; payerId: string; spentOn: string; shares: Share[];
+  id: string; title: string; amount: number; payerId: string; spentOn: string; split: SplitMode; shares: ExpenseShare[];
   /** The name of the attached file. */
   receipt: string | null;
   recurringId: string | null;
@@ -38,7 +39,7 @@ export type Ledger = {
 };
 /** A new file, `null` to remove the one there is, or `undefined` to leave it as it is. */
 export type ReceiptChange = ReceiptFile | null | undefined;
-export type ExpenseInput = { title: string; amount: number; payerId: string; participantIds: string[]; spentOn: string };
+export type ExpenseInput = { title: string; amount: number; payerId: string; spentOn: string } & Split;
 
 const NOT_FOUND = "No encontramos ese quitt.";
 
@@ -66,7 +67,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
   const people = await db.select().from(members).where(inArray(members.ledgerId, ids)).orderBy(asc(members.position));
   const spent = await db.select().from(expenses).where(inArray(expenses.ledgerId, ids))
     .orderBy(desc(expenses.spentOn), desc(expenses.createdAt));
-  const shares = await db.select({ expenseId: expenseShares.expenseId, memberId: expenseShares.memberId, amount: expenseShares.amount })
+  const shares = await db.select({ expenseId: expenseShares.expenseId, memberId: expenseShares.memberId, amount: expenseShares.amount, parts: expenseShares.parts })
     .from(expenseShares).innerJoin(expenses, eq(expenses.id, expenseShares.expenseId)).where(inArray(expenses.ledgerId, ids));
   const paid = await db.select().from(payments).where(inArray(payments.ledgerId, ids)).orderBy(desc(payments.createdAt));
 
@@ -84,8 +85,8 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     const own = {
       members: people.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, name: p.name, userId: p.userId })),
       expenses: spent.filter((e) => e.ledgerId === id).map((e) => ({
-        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, receipt: files.get(e.id) ?? null, recurringId: e.recurringId,
-        shares: (sharesByExpense.get(e.id) ?? []).map((s) => ({ memberId: s.memberId, amount: s.amount })),
+        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, split: e.split, receipt: files.get(e.id) ?? null, recurringId: e.recurringId,
+        shares: (sharesByExpense.get(e.id) ?? []).map((s) => ({ memberId: s.memberId, amount: s.amount, parts: s.parts })),
       })),
       payments: paid.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, from: p.fromId, to: p.toId, amount: p.amount })),
       recurring: repeats.filter((r) => r.ledgerId === id).map((r) => {
@@ -270,12 +271,9 @@ export function requireMembers(ledger: Ledger, ids: string[]): void {
   if (!ids.every((id) => ledger.members.some((m) => m.id === id))) throw new UserError("Esa persona no está en el quitt.");
 }
 
-/** Keeps the ledger's own order, so the leftover pesos of a split always go to the same people. */
-function sharesFor(ledger: Ledger, input: ExpenseInput): Share[] {
+function sharesFor(ledger: Ledger, input: ExpenseInput): ExpenseShare[] {
   requireMembers(ledger, [input.payerId, ...input.participantIds]);
-  const participants = ledger.members.map((m) => m.id).filter((id) => input.participantIds.includes(id));
-  if (participants.length === 0) throw new UserError("Elige al menos una persona que haya participado.");
-  return splitEqually(input.amount, participants);
+  return sharesOf(input.amount, ledger.members.map((m) => m.id), input);
 }
 
 async function saveReceipt(tx: Db, expenseId: string, receipt: ReceiptChange): Promise<void> {
@@ -287,11 +285,11 @@ async function saveReceipt(tx: Db, expenseId: string, receipt: ReceiptChange): P
 export async function addExpense(db: Db, user: User, ledgerId: string, input: ExpenseInput, receipt?: ReceiptChange): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
     const shares = sharesFor(ledger, input);
-    const { title, amount, payerId, spentOn } = input;
-    const [row] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn }).returning({ id: expenses.id });
+    const { title, amount, payerId, spentOn, mode: split } = input;
+    const [row] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn, split }).returning({ id: expenses.id });
     await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId: row!.id })));
     await saveReceipt(tx, row!.id, receipt);
-    await note(tx, user, ledgerId, `agregó ${describeExpense(ledger, { ...input, shares })}`);
+    await note(tx, user, ledgerId, `agregó ${describeExpense(ledger, { ...input, split, shares })}`);
   });
 }
 
@@ -300,12 +298,12 @@ export async function updateExpense(db: Db, user: User, ledgerId: string, expens
     const old = ledger.expenses.find((e) => e.id === expenseId);
     if (!old) throw new UserError("Ese gasto ya no existe.");
     const shares = sharesFor(ledger, input);
-    const { title, amount, payerId, spentOn } = input;
-    await tx.update(expenses).set({ title, amount, payerId, spentOn }).where(eq(expenses.id, expenseId));
+    const { title, amount, payerId, spentOn, mode: split = "equal" } = input;
+    await tx.update(expenses).set({ title, amount, payerId, spentOn, split }).where(eq(expenses.id, expenseId));
     await tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId));
     await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId })));
     await saveReceipt(tx, expenseId, receipt);
-    const changes = describeChanges(ledger, old, { ...input, shares });
+    const changes = describeChanges(ledger, old, { ...input, split, shares });
     if (receipt) changes.push(old.receipt ? "reemplazó el soporte" : "agregó un soporte");
     if (receipt === null && old.receipt) changes.push("quitó el soporte");
     if (changes.length) await note(tx, user, ledgerId, `cambió el gasto «${old.title}»: ${changes.join("; ")}`);

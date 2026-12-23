@@ -38,7 +38,8 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
 
   const describe = (expense: Expense) => {
     const list = expense.shares.map((s) => (s.memberId === myId ? "tú" : names.get(s.memberId)!));
-    return expense.shares.length === people ? "Participaron todos" : `Participaron: ${new Intl.ListFormat("es").format(list)}`;
+    const who = expense.shares.length === people ? "Participaron todos" : `Participaron: ${new Intl.ListFormat("es").format(list)}`;
+    return who + { equal: "", parts: ". Dividido por partes", amounts: ". Dividido por importes" }[expense.split];
   };
 
   return (

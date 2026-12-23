@@ -10,6 +10,7 @@ import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/li
 import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
 import { safeNext } from "@/lib/next-path";
+import { SPLIT_MODES } from "@/lib/split";
 import { readTheme } from "@/lib/theme";
 import * as accounts from "@/server/accounts";
 import { checkLogin, registerUser, type User } from "@/server/auth";
@@ -42,6 +43,8 @@ const label = (what: string, length = 60) =>
 const email = z.string().trim().max(254).pipe(z.email("Revisa el correo."));
 const newPassword = z.string().min(8, "Usa al menos 8 caracteres en la contraseña.").max(200, "La contraseña es demasiado larga.");
 const expenseInput = z.object({
+  mode: z.enum(SPLIT_MODES).default("equal"),
+  values: z.record(id, z.number().int().min(0).max(MAX_AMOUNT, "El valor es demasiado grande.")).default({}),
   title: label("el concepto", 100),
   amount: z.number().int().min(1, "Escribe el valor.").max(MAX_AMOUNT, "El valor es demasiado grande."),
   payerId: id,
