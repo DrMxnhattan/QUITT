@@ -21,7 +21,8 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 - Enlace de invitación, para que cada persona se asocie a su nombre o se agregue.
 - Opciones de pago en el perfil, visibles para quien tiene que pagar.
 - Un soporte por gasto: foto o PDF de máximo 3 MB, guardado en la base de datos.
-- Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación.
+- Pagos periódicos (cada semana, mes o año), que se convierten en gastos en su fecha, con avisos dentro de la aplicación. Pueden empezar en una fecha pasada, y entonces se registran todos los cobros hasta hoy.
+- Un comprobante de la transferencia de cada persona en cada cobro periódico: foto o PDF de máximo 3 MB.
 
 - Un registro de quién agrega, cambia o elimina algo en cada quitt.
 - Palabra secreta con pista para recuperar la contraseña sin correos.

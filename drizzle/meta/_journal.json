@@ -64,6 +64,13 @@
       "when": 1798037929136,
       "tag": "0008_grupos_compartidos",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798041747794,
+      "tag": "0009_comprobantes_por_persona",
+      "breakpoints": true
     }
   ]
 }

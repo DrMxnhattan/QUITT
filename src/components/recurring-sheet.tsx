@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createRecurringLedger, deleteRecurring, saveRecurring } from "@/app/actions";
-import { FREQUENCIES, type Frequency } from "@/lib/dates";
+import { FREQUENCIES, formatDate, missingCharges, nextOccurrence, oldestCharge, type Frequency } from "@/lib/dates";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Member, Recurring } from "@/server/ledgers";
 import { Sheet } from "./sheet";
@@ -15,11 +15,13 @@ type Props = {
   /** Fixes the ledger. Without it, the person picks one or makes a new one. */
   ledgerId?: string;
   item?: Recurring;
+  /** The dates of the charges that `item` already made. */
+  charged?: string[];
   today: string;
   onClose: () => void;
 };
 
-export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, onClose }: Props) {
+export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, charged = [], today, onClose }: Props) {
   const [ledgerId, setLedgerId] = useState(fixedLedger ?? null);
   const ledger = ledgers.find((l) => l.id === ledgerId);
   const everyone = (l?: LedgerChoice) => l?.members.map((m) => m.id) ?? [];
@@ -29,10 +31,19 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
   const [amount, setAmount] = useState(item?.amount ?? 0);
   const [frequency, setFrequency] = useState<Frequency>(item?.frequency ?? "monthly");
   const [nextDue, setNextDue] = useState(item?.nextDue ?? "");
+  /** For an old one: the day from which to add the charges that are missing. */
+  const [since, setSince] = useState("");
   const [people, setPeople] = useState("");
   const [payerId, setPayerId] = useState(item?.payerId ?? usualPayer(ledger));
   const [participantIds, setParticipantIds] = useState(item?.shares.map((s) => s.memberId) ?? everyone(ledger));
   const [split, setSplit] = useState(() => startSplit(item));
+
+  const from = item ? since : nextDue;
+  const oldest = oldestCharge(today);
+  const past = from >= oldest && from <= today ? missingCharges(from, frequency, today, item ? [...charged, nextDue] : []) : null;
+  const pastHint = past && (past.length === 0 ? "No falta ningún cobro desde esa fecha."
+    : `Se ${past.length === 1 ? `registrará el cobro del ${formatDate(past[0]!)}` : `registrarán ${past.length} cobros, del ${formatDate(past[0]!)} al ${formatDate(past.at(-1)!)}`}, por ${formatMoney(amount * past.length)} en total.${
+      item ? "" : ` El próximo será el ${formatDate(nextOccurrence(from, frequency, today))}.`} Después puedes cambiar cada uno en los gastos del quitt.`);
 
   const pickLedger = (next?: LedgerChoice) => {
     setLedgerId(next?.id ?? null);
@@ -43,7 +54,7 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
   const save = () => {
     const input = { title, amount, frequency, nextDue };
     return ledger
-      ? saveRecurring(ledger.id, item?.id ?? null, { ...input, payerId, ...finishSplit(ledger.members, amount, participantIds, split) })
+      ? saveRecurring(ledger.id, item?.id ?? null, { ...input, payerId, ...finishSplit(ledger.members, amount, participantIds, split) }, since || undefined)
       : createRecurringLedger(people.split(/[,\n]/).map((p) => p.trim()).filter(Boolean), input);
   };
 
@@ -68,9 +79,17 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
         </div>
       </fieldset>
       <div className="field">
-        <label htmlFor="recurring-due">Próximo cobro</label>
-        <input className="input" id="recurring-due" type="date" min={today} value={nextDue} onChange={(e) => setNextDue(e.target.value)} required />
+        <label htmlFor="recurring-due">{item ? "Próximo cobro" : "Primer cobro"}</label>
+        <input className="input" id="recurring-due" type="date" min={item ? today : oldest} value={nextDue} onChange={(e) => setNextDue(e.target.value)} required />
+        {!item && <p className="secondary" aria-live="polite">{pastHint || "Puede ser una fecha pasada: se registran todos los cobros desde ese día hasta hoy."}</p>}
       </div>
+      {item && (
+        <div className="field">
+          <label htmlFor="recurring-since">Agregar cobros anteriores desde (opcional)</label>
+          <input className="input" id="recurring-since" type="date" min={oldest} max={today} value={since} onChange={(e) => setSince(e.target.value)} />
+          <p className="secondary" aria-live="polite">{pastHint || "Solo se agregan los que falten. Los que ya están registrados no cambian."}</p>
+        </div>
+      )}
       {!fixedLedger && ledgers.length > 0 && (
         <fieldset className="field">
           <legend>¿En qué quitt va?</legend>

@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { UserError } from "@/lib/errors";
 import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/lib/payment-types";
-import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
+import { FREQUENCIES, oldestCharge, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
 import { safeNext } from "@/lib/next-path";
 import { SPLIT_MODES, type Split } from "@/lib/split";
@@ -24,6 +24,8 @@ import * as methods from "@/server/payment-methods";
 import * as recovery from "@/server/recovery";
 import { readReceipt } from "@/server/receipts";
 import * as recurring from "@/server/recurring";
+import * as sharePayments from "@/server/share-payments";
+import type { SharePart } from "@/server/share-payments";
 import { clientIp, currentUser, endSession, justSignedIn, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
@@ -361,15 +363,25 @@ export type RecurringForm = recurring.RecurringInput;
 
 const recurringInput = expenseInput.omit({ spentOn: true }).extend({
   frequency: z.enum(Object.keys(FREQUENCIES) as [Frequency, ...Frequency[]]),
-  nextDue: z.iso.date("Revisa la fecha.").refine((day) => day >= today(), "La fecha del próximo cobro ya pasó."),
+  nextDue: z.iso.date("Revisa la fecha.").refine((day) => day >= oldestCharge(today()), "Usa una fecha de los últimos 10 años."),
 });
+const pastDay = recurringInput.shape.nextDue.refine((day) => day <= today(), "La fecha de los cobros anteriores debe ser pasada.");
+/** Making many past charges is heavy, so it has a limit. */
+const limitRecurring = (db: Db, user: User) =>
+  spend(db, [{ key: `periodicos:${user.id}`, max: 60, minutes: DAY }], "Hoy ya hiciste muchos cambios. Vuelve a intentarlo mañana.");
 
-/** Without a `recurringId`, adds a new one. */
-export async function saveRecurring(ledgerId: string, recurringId: string | null, input: RecurringForm): Promise<Result> {
-  return change((db, user) => {
+/**
+ * Without a `recurringId`, adds a new one, whose first charge can be in the past.
+ * An old one keeps its charges, and `since` adds the ones missing from that day.
+ */
+export async function saveRecurring(ledgerId: string, recurringId: string | null, input: RecurringForm, since?: string): Promise<Result> {
+  return change(async (db, user) => {
     const valid = recurringInput.parse(input);
+    if (recurringId && valid.nextDue < today()) throw new UserError("La fecha del próximo cobro ya pasó.");
+    const past = since ? { since: pastDay.parse(since), today: today() } : undefined;
+    await limitRecurring(db, user);
     return recurringId
-      ? recurring.updateRecurring(db, user, id.parse(ledgerId), id.parse(recurringId), valid)
+      ? recurring.updateRecurring(db, user, id.parse(ledgerId), id.parse(recurringId), valid, past)
       : recurring.addRecurring(db, user, id.parse(ledgerId), valid);
   });
 }
@@ -380,6 +392,7 @@ export async function createRecurringLedger(people: string[], input: Omit<Recurr
     const names = z.array(label("los nombres")).min(1, "Escribe con quién lo compartes.").max(50, "Máximo 50 personas.").parse(people);
     const valid = recurringInput.omit({ payerId: true, participantIds: true, mode: true, values: true }).parse(input);
     await limitLedgers(db, user);
+    await limitRecurring(db, user);
     await db.transaction(async (tx) => {
       const ledgerId = await ledgers.createLedger(tx, user, { name: valid.title.slice(0, 60), people: names });
       const memberIds = (await ledgers.getLedger(tx, user, ledgerId))!.members.map((m) => m.id);
@@ -396,8 +409,15 @@ export async function setReminders(ledgerId: string, recurringId: string, remind
   return change((db, user) => recurring.setReminders(db, user, id.parse(ledgerId), id.parse(recurringId), z.boolean().parse(reminders)));
 }
 
-/** `due` is the charge that the person was looking at. */
-export async function setAdvance(ledgerId: string, recurringId: string, memberId: string, due: string, paid: boolean): Promise<Result> {
-  return change((db, user) => recurring.setAdvance(db, user, id.parse(ledgerId), id.parse(recurringId), id.parse(memberId),
-    z.iso.date().parse(due), z.boolean().parse(paid)));
+const sharePart = z.union([z.object({ memberId: id, recurringId: id, due: z.iso.date() }), z.object({ memberId: id, expenseId: id })]);
+
+/** `paid` marks or unmarks the part, and without it the part stays as it is. The form's `receipt` is the new file. */
+export async function changeSharePart(ledgerId: string, part: SharePart, paid: boolean | null, receiptChange: FormData | "keep" | "remove" = "keep"): Promise<Result> {
+  return change(async (db, user) => {
+    const valid = sharePart.parse(part);
+    const file = receiptChange instanceof FormData ? receiptChange.get("receipt") : null;
+    const receipt = file instanceof File ? await readReceipt(file) : receiptChange === "remove" ? null : undefined;
+    if (receipt) await spend(db, [{ key: `soportes:${user.id}`, max: 40, minutes: DAY }], "Hoy ya subiste muchos archivos. Vuelve a intentarlo mañana.");
+    await sharePayments.changeSharePart(db, user, id.parse(ledgerId), valid, { receipt, paid: z.boolean().nullable().parse(paid) ?? undefined });
+  });
 }

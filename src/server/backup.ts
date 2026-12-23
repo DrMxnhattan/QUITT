@@ -14,7 +14,7 @@ import { backups } from "./schema";
 /** In the order that they can be put back, since each one points at others before it. */
 export const TABLES = [
   "users", "payment_methods", "groups", "group_members", "ledgers", "members", "recurring", "recurring_members", "expenses", "expense_shares", "receipts",
-  "payments", "group_settlements", "adjustments", "group_payments", "activity",
+  "payments", "transfer_receipts", "group_settlements", "adjustments", "group_payments", "activity",
 ];
 /** Open sessions, links sent by email and counters: nobody misses them, and a copy should not hold them. */
 export const NOT_COPIED = ["sessions", "email_tokens", "attempts", "backups"];

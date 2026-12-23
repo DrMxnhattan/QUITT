@@ -16,7 +16,9 @@ export default async function RecurringPage() {
   const items = ledgers.flatMap((ledger, i) => ledger.recurring.map((item) => {
     const choice = choices[i]!;
     const owes = item.payerId !== choice.myId && item.shares.some((s) => s.memberId === choice.myId) && !item.advances.some((a) => a.memberId === choice.myId);
-    return { item, ledger: choice, payer: owes ? (ledger.members.find((m) => m.id === item.payerId)?.userId ?? null) : null, owes };
+    const charges = ledger.expenses.filter((e) => e.recurringId === item.id)
+      .map((e) => ({ id: e.id, spentOn: e.spentOn, amount: e.amount, receipts: e.transferReceipts.length }));
+    return { item, charges, ledger: choice, payer: owes ? (ledger.members.find((m) => m.id === item.payerId)?.userId ?? null) : null, owes };
   })).sort((a, b) => a.item.nextDue.localeCompare(b.item.nextDue));
   const methods = await methodsOf(await getDb(), items.flatMap((i) => i.payer ?? []));
 
@@ -31,8 +33,8 @@ export default async function RecurringPage() {
         </section>
       ) : (
         <div className="cards">
-          {items.map(({ item, ledger, payer, owes }) => (
-            <RecurringCard key={item.id} item={item} ledger={ledger} today={today()} payOptions={owes ? ((payer && methods.get(payer)) || []) : null} />
+          {items.map(({ item, charges, ledger, payer, owes }) => (
+            <RecurringCard key={item.id} item={item} ledger={ledger} today={today()} charges={charges} payOptions={owes ? ((payer && methods.get(payer)) || []) : null} />
           ))}
         </div>
       )}

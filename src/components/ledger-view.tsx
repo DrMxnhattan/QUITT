@@ -86,8 +86,11 @@ export function LedgerView({ ledger, myId, isOwner, groups, groupPeople, today }
                         <span className="secondary">{mine ? `Tu parte ${formatMoney(mine.amount)}` : "No participaste"}</span>
                       </span>
                     </button>
-                    {expense.receipt && (
-                      <a className="link receipt" href={`/soportes/${expense.id}`} target="_blank" aria-label={`Ver soporte de ${expense.title}`}>Ver soporte</a>
+                    {(expense.receipt || expense.recurringId || expense.transferReceipts.length > 0) && (
+                      <div className="receipt actions">
+                        {expense.receipt && <a className="link" href={`/soportes/${expense.id}`} target="_blank" aria-label={`Ver soporte de ${expense.title}`}>Ver soporte</a>}
+                        {(expense.recurringId || expense.transferReceipts.length > 0) && <Link className="link" href={`/cuentas/${ledger.id}/cobros/${expense.id}`}>Pagos de cada persona</Link>}
+                      </div>
                     )}
                   </li>
                 );

@@ -10,22 +10,31 @@ import type { User } from "./auth";
 import type { Db } from "./db";
 import { keepInGroup, peopleOf } from "./group-people";
 import type { ReceiptFile } from "./receipts";
-import { adjustments, expenseShares, expenses, groupMembers, groupPayments, groups, ledgers, members, payments, receipts, recurring, recurringMembers } from "./schema";
+import { adjustments, expenseShares, expenses, groupMembers, groupPayments, groups, ledgers, members, payments, receipts, recurring, recurringMembers, transferReceipts } from "./schema";
 
 export type Member = { id: string; name: string; userId: string | null };
+/** The file that shows a person's transfer. */
+export type TransferReceipt = { id: string; memberId: string; name: string };
 export type Expense = {
   id: string; title: string; amount: number; payerId: string; spentOn: string; split: SplitMode; shares: ExpenseShare[];
   /** The name of the attached file. */
   receipt: string | null;
   recurringId: string | null;
+  transferReceipts: TransferReceipt[];
 };
 export type Recurring = {
   id: string; title: string; amount: number; payerId: string; frequency: Frequency; nextDue: string; reminders: boolean;
   split: SplitMode; shares: ExpenseShare[];
   /** What some people already gave the payer for the next charge. */
   advances: Share[];
+  /** For the next charge. */
+  transferReceipts: TransferReceipt[];
 };
-export type Payment = Transfer & { id: string };
+export type Payment = Transfer & {
+  id: string;
+  /** The expense whose part this paid. */
+  expenseId?: string | null;
+};
 export type Ledger = {
   id: string; name: string; ownerId: string; groupId: string | null;
   /** Only for people who can change the ledger, and while the link works. */
@@ -80,6 +89,10 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
   const files = new Map((await db.select({ expenseId: receipts.expenseId, name: receipts.name })
     .from(receipts).innerJoin(expenses, eq(expenses.id, receipts.expenseId)).where(inArray(expenses.ledgerId, ids)))
     .map((file) => [file.expenseId, file.name]));
+  const proofs = await db.select({ id: transferReceipts.id, memberId: transferReceipts.memberId, name: transferReceipts.name, expenseId: transferReceipts.expenseId, recurringId: transferReceipts.recurringId })
+    .from(transferReceipts).innerJoin(members, eq(members.id, transferReceipts.memberId)).where(inArray(members.ledgerId, ids));
+  const proofsOf = Map.groupBy(proofs.map(({ id, memberId, name, expenseId, recurringId }) => ({ of: expenseId ?? recurringId, file: { id, memberId, name } })), (p) => p.of);
+  const transfersOf = (id: string) => (proofsOf.get(id) ?? []).map((p) => p.file);
   const adjusted = await db.select().from(adjustments).where(inArray(adjustments.ledgerId, ids));
 
   const sharesByExpense = Map.groupBy(shares, (share) => share.expenseId);
@@ -87,16 +100,17 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
     const own = {
       members: people.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, name: p.name, userId: p.userId })),
       expenses: spent.filter((e) => e.ledgerId === id).map((e) => ({
-        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, split: e.split, receipt: files.get(e.id) ?? null, recurringId: e.recurringId,
+        id: e.id, title: e.title, amount: e.amount, payerId: e.payerId, spentOn: e.spentOn, split: e.split, receipt: files.get(e.id) ?? null, recurringId: e.recurringId, transferReceipts: transfersOf(e.id),
         shares: (sharesByExpense.get(e.id) ?? []).map((s) => ({ memberId: s.memberId, amount: s.amount, parts: s.parts })),
       })),
-      payments: paid.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, from: p.fromId, to: p.toId, amount: p.amount })),
+      payments: paid.filter((p) => p.ledgerId === id).map((p) => ({ id: p.id, from: p.fromId, to: p.toId, amount: p.amount, expenseId: p.expenseId })),
       recurring: repeats.filter((r) => r.ledgerId === id).map((r) => {
         const people = repeatMembers.filter((m) => m.recurringId === r.id);
         return {
           id: r.id, title: r.title, amount: r.amount, payerId: r.payerId, frequency: r.frequency, nextDue: r.nextDue, reminders: r.reminders,
           split: r.split, shares: sharesOf(r.amount, people.map((m) => m.memberId), splitFrom(r.split, people)),
           advances: people.flatMap((m) => (m.advance === null ? [] : [{ memberId: m.memberId, amount: m.advance }])),
+          transferReceipts: transfersOf(r.id),
         };
       }),
     };
@@ -331,6 +345,10 @@ export async function updateExpense(db: Db, user: User, ledgerId: string, expens
     if (!old) throw new UserError("Ese gasto ya no existe.");
     const shares = sharesFor(ledger, input);
     const { title, amount, payerId, spentOn, mode: split = "equal" } = input;
+    const handedIn = [...old.transferReceipts.map((r) => r.memberId), ...ledger.payments.filter((p) => p.expenseId === expenseId).map((p) => p.from)];
+    if (handedIn.some((id) => id === payerId || !shares.some((s) => s.memberId === id))) {
+      throw new UserError("Alguien ya pagó su parte de este cobro. Desmárcalo y quita su comprobante antes de cambiar quién paga o quién participa.");
+    }
     await tx.update(expenses).set({ title, amount, payerId, spentOn, split }).where(eq(expenses.id, expenseId));
     await tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId));
     await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId })));

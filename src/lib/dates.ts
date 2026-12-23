@@ -28,6 +28,27 @@ export function nextOccurrence(start: string, frequency: Frequency, after: strin
   }
 }
 
+/** The earliest first charge: 10 years before `today`. */
+export const oldestCharge = (today: string) => `${Number(today.slice(0, 4)) - 10}${today.slice(4).replace("02-29", "02-28")}`;
+
+/** Every date from `start` to `until`, both included. */
+export function occurrences(start: string, frequency: Frequency, until: string): string[] {
+  const dates: string[] = [];
+  for (let day = start; day <= until; day = nextOccurrence(start, frequency, day)) dates.push(day);
+  return dates;
+}
+
+/** Whether a charge on `taken` is already the one for `day`: of its same month or year, or of the week that begins on it. */
+export function samePeriod(frequency: Frequency, day: string, taken: string): boolean {
+  if (frequency !== "weekly") return day.slice(0, frequency === "monthly" ? 7 : 4) === taken.slice(0, frequency === "monthly" ? 7 : 4);
+  const days = daysBetween(day, taken);
+  return days >= 0 && days < 7;
+}
+
+/** The dates from `since` to `today` that have no charge yet. */
+export const missingCharges = (since: string, frequency: Frequency, today: string, taken: string[]) =>
+  occurrences(since, frequency, today).filter((day) => !taken.some((other) => samePeriod(frequency, day, other)));
+
 /** Such as "28 de diciembre". */
 export function formatDay(day: string): string {
   return new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "UTC" }).format(parse(day));

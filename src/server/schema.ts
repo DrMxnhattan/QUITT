@@ -168,8 +168,29 @@ export const payments = pgTable("payments", {
   fromId: uuid("from_id").notNull().references(() => members.id),
   toId: uuid("to_id").notNull().references(() => members.id),
   amount: pesos(),
+  /** The expense whose part this paid. Empty for a transfer that settles several. */
+  expenseId: uuid("expense_id").references(() => expenses.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-}, (t) => [index("payments_ledger_idx").on(t.ledgerId), check("payments_amount_positive", sql`${t.amount} > 0`)]);
+}, (t) => [index("payments_ledger_idx").on(t.ledgerId), uniqueIndex("payments_expense_from_idx").on(t.expenseId, t.fromId), check("payments_amount_positive", sql`${t.amount} > 0`)]);
+
+/**
+ * The photo or PDF that shows that somebody gave the payer their part. It belongs to the next charge of a recurring
+ * expense until that charge is made, and then to the expense. Load `data` only to show the file.
+ */
+export const transferReceipts = pgTable("transfer_receipts", {
+  id: id(),
+  memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+  recurringId: uuid("recurring_id").references(() => recurring.id, { onDelete: "cascade" }),
+  expenseId: uuid("expense_id").references(() => expenses.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  data: bytea("data").notNull(),
+}, (t) => [
+  uniqueIndex("transfer_receipts_recurring_idx").on(t.recurringId, t.memberId),
+  uniqueIndex("transfer_receipts_expense_idx").on(t.expenseId, t.memberId),
+  index("transfer_receipts_member_idx").on(t.memberId),
+  check("transfer_receipts_one_charge", sql`(${t.recurringId} is null) <> (${t.expenseId} is null)`),
+]);
 
 /** A moment when a whole group reached zero. Its adjustments bring each of the group's ledgers to zero too. */
 export const groupSettlements = pgTable("group_settlements", {

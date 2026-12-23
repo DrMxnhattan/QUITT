@@ -80,7 +80,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .switch:checked { background: var(--tint); }
 .switch:checked::before { translate: 20px; }
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
-.receipt { padding: 0 16px; margin-top: -6px; font-size: 15px; }
+.receipt { gap: 0 18px; padding: 0 16px; margin-top: -6px; font-size: 15px; }
 .file { display: none; }
 .inset { background: var(--bg); border-radius: 12px; }
 .centered { align-items: center; text-align: center; }
@@ -126,6 +126,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .check { width: 22px; height: 22px; margin: 0; accent-color: var(--tint); }
 label.row { cursor: pointer; min-height: 48px; }
 
+.past, .past + .part { border-top: 1px solid var(--separator); }
+.past .list { border-top: 1px solid var(--separator); }
+.past > .link { margin-top: 0; }
 .guide + .guide { border-top: 1px solid var(--separator); }
 .guide summary { min-height: 48px; padding: 14px 16px; font-weight: 550; cursor: pointer; }
 .guide ol { margin: 0; padding: 0 20px 16px 38px; display: flex; flex-direction: column; gap: 8px; }

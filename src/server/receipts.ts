@@ -5,7 +5,7 @@ import { MAX_RECEIPT_BYTES, TOO_LARGE, WRONG_TYPE, detectReceiptType } from "@/l
 import type { User } from "./auth";
 import type { Db } from "./db";
 import { getLedger } from "./ledgers";
-import { expenses, receipts } from "./schema";
+import { expenses, members, receipts, transferReceipts } from "./schema";
 
 export type ReceiptFile = { name: string; type: string; data: Uint8Array };
 
@@ -23,5 +23,14 @@ export async function getReceipt(db: Db, user: User, expenseId: string): Promise
   const [expense] = await db.select({ ledgerId: expenses.ledgerId }).from(expenses).where(eq(expenses.id, expenseId));
   if (!expense || !(await getLedger(db, user, expense.ledgerId))) return null;
   const [receipt] = await db.select().from(receipts).where(eq(receipts.expenseId, expenseId));
+  return receipt ?? null;
+}
+
+/** The same, for the file of one person's transfer. */
+export async function getTransferReceipt(db: Db, user: User, receiptId: string): Promise<ReceiptFile | null> {
+  const [found] = await db.select({ ledgerId: members.ledgerId }).from(transferReceipts)
+    .innerJoin(members, eq(members.id, transferReceipts.memberId)).where(eq(transferReceipts.id, receiptId));
+  if (!found || !(await getLedger(db, user, found.ledgerId))) return null;
+  const [receipt] = await db.select().from(transferReceipts).where(eq(transferReceipts.id, receiptId));
   return receipt ?? null;
 }
