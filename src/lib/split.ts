@@ -12,6 +12,14 @@ export type ExpenseShare = Share & {
 /** `values` has each person's parts or pesos. */
 export type Split = { participantIds: string[]; mode?: SplitMode; values?: Record<string, number> };
 
+/** What to keep of a split, to work it out again for each charge. */
+export const valueOf = (mode: SplitMode, share: ExpenseShare): number | null =>
+  mode === "equal" ? null : mode === "parts" ? share.parts : share.amount;
+
+/** The other way round, from what was kept of each person. */
+export const splitFrom = (mode: SplitMode, people: { memberId: string; value: number | null }[]): Split =>
+  ({ participantIds: people.map((p) => p.memberId), mode, values: Object.fromEntries(people.map((p) => [p.memberId, p.value ?? 0])) });
+
 export const MAX_PARTS = 99;
 
 /** Splits whole pesos in proportion to each one's parts. The pesos left over go one each to the first participants. */

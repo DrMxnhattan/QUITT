@@ -10,7 +10,7 @@ import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/li
 import { FREQUENCIES, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
 import { safeNext } from "@/lib/next-path";
-import { SPLIT_MODES } from "@/lib/split";
+import { SPLIT_MODES, type Split } from "@/lib/split";
 import { readTheme } from "@/lib/theme";
 import * as accounts from "@/server/accounts";
 import { checkLogin, registerUser, type User } from "@/server/auth";
@@ -358,10 +358,10 @@ export async function saveRecurring(ledgerId: string, recurringId: string | null
 }
 
 /** Makes a ledger with the same name, where the user pays and everybody takes part. */
-export async function createRecurringLedger(people: string[], input: Omit<RecurringForm, "payerId" | "participantIds">): Promise<Result> {
+export async function createRecurringLedger(people: string[], input: Omit<RecurringForm, "payerId" | keyof Split>): Promise<Result> {
   return change(async (db, user) => {
     const names = z.array(label("los nombres")).min(1, "Escribe con quién lo compartes.").max(50, "Máximo 50 personas.").parse(people);
-    const valid = recurringInput.omit({ payerId: true, participantIds: true }).parse(input);
+    const valid = recurringInput.omit({ payerId: true, participantIds: true, mode: true, values: true }).parse(input);
     await limitLedgers(db, user);
     await db.transaction(async (tx) => {
       const ledgerId = await ledgers.createLedger(tx, user, { name: valid.title.slice(0, 60), people: names });

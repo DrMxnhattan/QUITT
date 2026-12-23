@@ -1,16 +1,16 @@
 import "server-only";
 import { and, eq, isNull, lte } from "drizzle-orm";
-import { splitEqually } from "@/lib/balances";
 import { FREQUENCIES, formatDay, nextOccurrence, type Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
+import { sharesOf, splitFrom, valueOf, type Split } from "@/lib/split";
 import { describeChanges, nameOf, note } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
-import { change, requireMembers, type Ledger } from "./ledgers";
+import { change, sharesFor, type Ledger } from "./ledgers";
 import { expenseShares, expenses, ledgers, members, payments, recurring, recurringMembers } from "./schema";
 
-export type RecurringInput = { title: string; amount: number; payerId: string; participantIds: string[]; frequency: Frequency; nextDue: string };
+export type RecurringInput = { title: string; amount: number; payerId: string; frequency: Frequency; nextDue: string } & Split;
 
 function find(ledger: Ledger, recurringId: string) {
   const found = ledger.recurring.find((r) => r.id === recurringId);
@@ -20,10 +20,10 @@ function find(ledger: Ledger, recurringId: string) {
 
 export async function addRecurring(db: Db, user: User, ledgerId: string, input: RecurringInput): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
-    const { participantIds, ...values } = input;
-    requireMembers(ledger, [input.payerId, ...participantIds]);
-    const [row] = await tx.insert(recurring).values({ ...values, ledgerId, startsOn: input.nextDue }).returning({ id: recurring.id });
-    await tx.insert(recurringMembers).values([...new Set(participantIds)].map((memberId) => ({ recurringId: row!.id, memberId })));
+    const shares = sharesFor(ledger, input);
+    const { title, amount, payerId, frequency, nextDue, mode: split = "equal" } = input;
+    const [row] = await tx.insert(recurring).values({ ledgerId, title, amount, payerId, frequency, nextDue, startsOn: nextDue, split }).returning({ id: recurring.id });
+    await tx.insert(recurringMembers).values(shares.map((share) => ({ recurringId: row!.id, memberId: share.memberId, value: valueOf(split, share) })));
     await note(tx, user, ledgerId, `agregó el pago periódico «${input.title}» de ${formatMoney(input.amount)}, ${FREQUENCIES[input.frequency].toLowerCase()}`);
   });
 }
@@ -32,18 +32,18 @@ export async function addRecurring(db: Db, user: User, ledgerId: string, input: 
 export async function updateRecurring(db: Db, user: User, ledgerId: string, recurringId: string, input: RecurringInput): Promise<void> {
   await change(db, user, ledgerId, async (tx, ledger) => {
     const old = find(ledger, recurringId);
-    const { participantIds, ...values } = input;
-    requireMembers(ledger, [input.payerId, ...participantIds]);
+    const shares = sharesFor(ledger, input);
+    const { title, amount, payerId, frequency, nextDue, mode: split = "equal" } = input;
     const advances = new Map(old.advances.map((a) => [a.memberId, a.amount]));
-    if (advances.size > 0 && (input.payerId !== old.payerId || [...advances.keys()].some((id) => !participantIds.includes(id)))) {
+    if (advances.size > 0 && (input.payerId !== old.payerId || [...advances.keys()].some((id) => !shares.some((s) => s.memberId === id)))) {
       throw new UserError("Alguien ya pagó su parte del próximo cobro. Desmárcalo antes de cambiar quién paga o quién participa.");
     }
     const moved = input.nextDue !== old.nextDue || input.frequency !== old.frequency;
-    await tx.update(recurring).set({ ...values, ...(moved && { startsOn: input.nextDue }) }).where(eq(recurring.id, recurringId));
+    await tx.update(recurring).set({ title, amount, payerId, frequency, nextDue, split, ...(moved && { startsOn: input.nextDue }) }).where(eq(recurring.id, recurringId));
     await tx.delete(recurringMembers).where(eq(recurringMembers.recurringId, recurringId));
     await tx.insert(recurringMembers)
-      .values([...new Set(participantIds)].map((memberId) => ({ recurringId, memberId, advance: advances.get(memberId) ?? null })));
-    const changes = describeChanges(ledger, old, { ...input, shares: participantIds.map((memberId) => ({ memberId })) });
+      .values(shares.map((share) => ({ recurringId, memberId: share.memberId, value: valueOf(split, share), advance: advances.get(share.memberId) ?? null })));
+    const changes = describeChanges(ledger, old, { ...input, split, shares });
     if (input.frequency !== old.frequency) changes.push(`se repite ${FREQUENCIES[input.frequency].toLowerCase()}`);
     if (input.nextDue !== old.nextDue) changes.push(`el próximo cobro es el ${formatDay(input.nextDue)}`);
     if (changes.length) await note(tx, user, ledgerId, `cambió el pago periódico «${old.title}»: ${changes.join("; ")}`);
@@ -95,13 +95,13 @@ export async function chargeDue(db: Db, today: string): Promise<void> {
       // Read again under the lock: another request may have made this charge, or somebody may have changed it.
       const [item] = await tx.select().from(recurring).where(and(eq(recurring.id, id), lte(recurring.nextDue, today)));
       if (!item) return;
-      const people = await tx.select({ memberId: recurringMembers.memberId, advance: recurringMembers.advance }).from(recurringMembers)
+      const people = await tx.select({ memberId: recurringMembers.memberId, value: recurringMembers.value, advance: recurringMembers.advance }).from(recurringMembers)
         .innerJoin(members, eq(members.id, recurringMembers.memberId)).where(eq(recurringMembers.recurringId, id)).orderBy(members.position);
-      const { title, amount, payerId, startsOn, frequency } = item;
-      const shares = splitEqually(amount, people.map((p) => p.memberId));
+      const { title, amount, payerId, startsOn, frequency, split } = item;
+      const shares = sharesOf(amount, people.map((p) => p.memberId), splitFrom(split, people));
       let on = item.nextDue;
       while (on <= today) {
-        const [expense] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn: on, recurringId: id }).returning({ id: expenses.id });
+        const [expense] = await tx.insert(expenses).values({ ledgerId, title, amount, payerId, spentOn: on, split, recurringId: id }).returning({ id: expenses.id });
         await tx.insert(expenseShares).values(shares.map((share) => ({ ...share, expenseId: expense!.id })));
         await note(tx, null, ledgerId, `Se registró el cobro de «${title}» por ${formatMoney(amount)} del ${formatDay(on)}`);
         on = nextOccurrence(startsOn, frequency, on);

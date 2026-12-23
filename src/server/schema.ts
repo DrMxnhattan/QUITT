@@ -94,6 +94,7 @@ export const recurring = pgTable("recurring", {
   /** The date that the later ones are counted from, so that a charge on the 31st comes back to the 31st. */
   startsOn: date("starts_on", { mode: "string" }).notNull(),
   nextDue: date("next_due", { mode: "string" }).notNull(),
+  split: text("split", { enum: SPLIT_MODES }).notNull().default("equal"),
   reminders: boolean("reminders").notNull().default(true),
   createdAt: createdAt(),
 }, (t) => [index("recurring_ledger_idx").on(t.ledgerId), index("recurring_due_idx").on(t.nextDue), check("recurring_amount_positive", sql`${t.amount} > 0`)]);
@@ -101,6 +102,8 @@ export const recurring = pgTable("recurring", {
 export const recurringMembers = pgTable("recurring_members", {
   recurringId: uuid("recurring_id").notNull().references(() => recurring.id, { onDelete: "cascade" }),
   memberId: uuid("member_id").notNull().references(() => members.id),
+  /** This person's parts or pesos of each charge, depending on `split`. Empty when the parts are equal. */
+  value: bigint("value", { mode: "number" }),
   /** What this person already gave the payer for the next charge. */
   advance: bigint("advance", { mode: "number" }),
 }, (t) => [primaryKey({ columns: [t.recurringId, t.memberId] })]);

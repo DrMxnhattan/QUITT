@@ -58,6 +58,32 @@ describe("recurring expenses", () => {
     await expect(recurring.setAdvance(db, manuel, id, itemId, a, "2026-12-28", true)).rejects.toThrow("Este cobro cambió");
   });
 
+  it("splits each charge by parts or by amounts", async () => {
+    const { id, read, m, l, a, itemId, input } = await subscription();
+    await recurring.updateRecurring(db, manuel, id, itemId, { ...input, mode: "parts", values: { [m]: 1, [l]: 2, [a]: 3 } });
+    expect((await read()).recurring[0]).toMatchObject({ split: "parts", shares: [{ amount: 5_000, parts: 1 }, { amount: 10_000, parts: 2 }, { amount: 15_000, parts: 3 }] });
+    await recurring.setAdvance(db, manuel, id, itemId, a, "2026-12-28", true);
+    const byAmounts = (values: Record<string, number>) => recurring.updateRecurring(db, manuel, id, itemId, { ...input, nextDue: "2027-01-28", mode: "amounts", values });
+    await recurring.chargeDue(db, "2026-12-28");
+    let ledger = await read();
+    expect(ledger.expenses[0]!.split).toBe("parts");
+    expect(ledger.expenses[0]!.shares.find((s) => s.memberId === l)).toEqual({ memberId: l, amount: 10_000, parts: 2 });
+    expect(ledger.balances).toEqual({ [m]: 10_000, [l]: -10_000, [a]: 0 });
+
+    await expect(byAmounts({ [m]: 1_000, [l]: 2_000 })).rejects.toThrow("suman $ 3.000");
+    // Whoever already paid cannot be left out with a zero.
+    await recurring.setAdvance(db, manuel, id, itemId, a, "2027-01-28", true);
+    await expect(byAmounts({ [m]: 28_000, [l]: 2_000, [a]: 0 })).rejects.toThrow("Desmárcalo");
+    await recurring.setAdvance(db, manuel, id, itemId, a, "2027-01-28", false);
+    await byAmounts({ [m]: 28_000, [l]: 2_000, [a]: 0 });
+    await recurring.chargeDue(db, "2027-02-28");
+    ledger = await read();
+    expect(ledger.expenses.map((e) => e.split)).toEqual(["amounts", "amounts", "parts"]);
+    expect(ledger.balances).toEqual({ [m]: 14_000, [l]: -14_000, [a]: 0 });
+    await recurring.updateRecurring(db, manuel, id, itemId, { ...input, nextDue: "2027-03-28" });
+    expect((await read()).recurring[0]).toMatchObject({ split: "equal", shares: [{ amount: 10_000 }, { amount: 10_000 }, { amount: 10_000 }] });
+  });
+
   it("catches up on every charge missed", async () => {
     const { read, m } = await subscription();
     await recurring.chargeDue(db, "2027-03-01");

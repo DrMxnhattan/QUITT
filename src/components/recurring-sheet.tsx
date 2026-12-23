@@ -6,7 +6,7 @@ import { FREQUENCIES, type Frequency } from "@/lib/dates";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Member, Recurring } from "@/server/ledgers";
 import { Sheet } from "./sheet";
-import { SplitFields } from "./split-fields";
+import { EQUAL, SplitFields, finishSplit, startSplit } from "./split-fields";
 
 export type LedgerChoice = { id: string; name: string; members: Member[]; myId: string | null };
 
@@ -32,16 +32,18 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
   const [people, setPeople] = useState("");
   const [payerId, setPayerId] = useState(item?.payerId ?? usualPayer(ledger));
   const [participantIds, setParticipantIds] = useState(item?.shares.map((s) => s.memberId) ?? everyone(ledger));
+  const [split, setSplit] = useState(() => startSplit(item));
 
   const pickLedger = (next?: LedgerChoice) => {
     setLedgerId(next?.id ?? null);
     setPayerId(usualPayer(next));
     setParticipantIds(everyone(next));
+    setSplit(EQUAL);
   };
   const save = () => {
     const input = { title, amount, frequency, nextDue };
     return ledger
-      ? saveRecurring(ledger.id, item?.id ?? null, { ...input, payerId, participantIds })
+      ? saveRecurring(ledger.id, item?.id ?? null, { ...input, payerId, ...finishSplit(ledger.members, amount, participantIds, split) })
       : createRecurringLedger(people.split(/[,\n]/).map((p) => p.trim()).filter(Boolean), input);
   };
 
@@ -82,7 +84,7 @@ export function RecurringSheet({ ledgers, ledgerId: fixedLedger, item, today, on
       )}
       {ledger ? (
         <SplitFields key={ledger.id} future members={ledger.members} myId={ledger.myId} amount={amount} payerId={payerId} onPayer={setPayerId}
-          participantIds={participantIds} onParticipants={setParticipantIds} />
+          participantIds={participantIds} onParticipants={setParticipantIds} split={split} onSplit={setSplit} />
       ) : (
         <div className="field">
           <label htmlFor="recurring-people">¿Con quiénes lo compartes? Separa los nombres con comas</label>

@@ -46,7 +46,7 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
   await expect(page.getByText("Laura le pagó a Manuel")).toBeVisible();
 });
 
-test("agregar un pago periódico desde un quitt y eliminarlo", async ({ page }) => {
+test("agregar un pago periódico desde un quitt y eliminarlo", async ({ page }, info) => {
   await register(page, "Manuel");
   await page.getByRole("button", { name: "Nuevo quitt" }).click();
   await page.getByLabel("Nombre del quitt").fill("Apartamento");
@@ -58,12 +58,27 @@ test("agregar un pago periódico desde un quitt y eliminarlo", async ({ page }) 
   await sheet.getByLabel("Valor de cada cobro").fill("96000");
   await sheet.getByLabel("Próximo cobro").fill(addDays(today(), 20));
   await sheet.getByRole("radio", { name: "Laura" }).check({ force: true });
+  await sheet.getByRole("button", { name: "Por partes" }).click();
+  await sheet.getByRole("button", { name: "Agregar una parte a Laura" }).click();
+  await expect(sheet.getByText("$ 64.000")).toBeVisible();
+  await sheet.getByText("¿Quiénes lo comparten?").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/pantallas/${info.project.name}-periodico-por-partes.png` });
   await sheet.getByRole("button", { name: "Guardar" }).click();
   await page.getByRole("link", { name: /Internet/ }).click();
   const card = page.getByRole("region", { name: "Internet" });
   await expect(card.getByText("Por pagar: tú")).toBeVisible();
+  await expect(card.getByText("Debe $ 32.000")).toBeVisible();
   await expect(card.getByText("Laura aún no tiene opciones de pago guardadas.")).toBeVisible();
   await card.getByRole("button", { name: "Editar" }).click();
+  await expect(sheet.getByText("2x")).toBeVisible();
+  await sheet.getByRole("button", { name: "Por importes" }).click();
+  await sheet.getByLabel("Valor de Yo").fill("40000");
+  await sheet.getByRole("button", { name: "Guardar" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(card.getByText("Debe $ 40.000")).toBeVisible();
+  await expect(card.getByText("su parte es $ 56.000")).toBeVisible();
+  await card.getByRole("button", { name: "Editar" }).click();
+  await expect(sheet.getByLabel("Valor de Laura")).toHaveValue("56.000");
   await sheet.getByRole("button", { name: "Eliminar pago periódico" }).click();
   await sheet.getByRole("button", { name: "No habrá más cobros" }).click();
   await expect(page.getByRole("heading", { name: "Comparte tus suscripciones" })).toBeVisible();

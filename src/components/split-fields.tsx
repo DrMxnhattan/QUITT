@@ -1,7 +1,7 @@
 import { splitEqually } from "@/lib/balances";
 import { formatMoney, parseMoney } from "@/lib/money";
-import { MAX_PARTS, SPLIT_MODES, fillAmounts, splitByParts, type Split, type SplitMode } from "@/lib/split";
-import type { Expense, Member } from "@/server/ledgers";
+import { MAX_PARTS, SPLIT_MODES, fillAmounts, splitByParts, type ExpenseShare, type Split, type SplitMode } from "@/lib/split";
+import type { Member } from "@/server/ledgers";
 
 /** How an expense is split while somebody edits it. */
 export type SplitDraft = {
@@ -16,21 +16,20 @@ type Props = {
   members: Member[]; myId: string | null; amount: number;
   payerId: string; onPayer: (id: string) => void;
   participantIds: string[]; onParticipants: (ids: string[]) => void;
-  /** Without it, the parts are always equal. */
-  split?: SplitDraft; onSplit?: (split: SplitDraft) => void;
+  split: SplitDraft; onSplit: (split: SplitDraft) => void;
   /** For an expense still to come. */
   future?: boolean;
 };
 
 const MODES: Record<SplitMode, string> = { equal: "A partes iguales", parts: "Por partes", amounts: "Por importes" };
-const EQUAL: SplitDraft = { mode: "equal", parts: {}, amounts: {} };
+export const EQUAL: SplitDraft = { mode: "equal", parts: {}, amounts: {} };
 
 // In the ledger's order, as the server does, so the leftover pesos show on the same people.
 const inOrder = (members: Member[], ids: string[]) => members.map((m) => m.id).filter((id) => ids.includes(id));
 
-export function startSplit(expense?: Expense): SplitDraft {
-  if (!expense) return EQUAL;
-  const { split: mode, shares } = expense;
+export function startSplit(saved?: { split: SplitMode; shares: ExpenseShare[] }): SplitDraft {
+  if (!saved) return EQUAL;
+  const { split: mode, shares } = saved;
   return {
     mode,
     parts: Object.fromEntries(shares.flatMap((s) => (s.parts === null ? [] : [[s.memberId, s.parts]]))),
@@ -53,7 +52,7 @@ export function finishSplit(members: Member[], amount: number, participantIds: s
 }
 
 /** Who pays, who takes part, and how much each one's part is. */
-export function SplitFields({ members, myId, amount, payerId, onPayer, participantIds, onParticipants, split = EQUAL, onSplit, future = false }: Props) {
+export function SplitFields({ members, myId, amount, payerId, onPayer, participantIds, onParticipants, split, onSplit, future = false }: Props) {
   const chosen = inOrder(members, participantIds);
   const shares = new Map(calculate(amount, chosen, split).map((s) => [s.memberId, s.amount]));
   const nameOf = (m: Member) => (m.id === myId ? "Yo" : m.name);
@@ -63,12 +62,12 @@ export function SplitFields({ members, myId, amount, payerId, onPayer, participa
   const add = (id: string) => { if (!shares.has(id)) onParticipants([...chosen, id]); };
   const drop = (id: string) => {
     onParticipants(chosen.filter((other) => other !== id));
-    onSplit?.({ ...split, parts: without(split.parts, id), amounts: without(split.amounts, id) });
+    onSplit({ ...split, parts: without(split.parts, id), amounts: without(split.amounts, id) });
   };
   const setParts = (id: string, parts: number) => {
     if (parts === 0) return drop(id);
     add(id);
-    onSplit?.({ ...split, parts: { ...split.parts, [id]: parts } });
+    onSplit({ ...split, parts: { ...split.parts, [id]: parts } });
   };
   const type = (id: string, text: string) => {
     const amounts = without(split.amounts, id);
@@ -76,7 +75,7 @@ export function SplitFields({ members, myId, amount, payerId, onPayer, participa
       add(id);
       amounts[id] = parseMoney(text);
     }
-    onSplit?.({ ...split, amounts });
+    onSplit({ ...split, amounts });
   };
 
   const control = (m: Member) => {
@@ -116,16 +115,14 @@ export function SplitFields({ members, myId, amount, payerId, onPayer, participa
           ))}
         </div>
       </fieldset>
-      {onSplit && (
-        <div className="field" role="group" aria-labelledby="split-label">
-          <span className="secondary" id="split-label">Dividir</span>
-          <div className="segments fitted">
-            {SPLIT_MODES.map((mode) => (
-              <button key={mode} type="button" aria-pressed={split.mode === mode} onClick={() => onSplit({ ...split, mode })}>{MODES[mode]}</button>
-            ))}
-          </div>
+      <div className="field" role="group" aria-labelledby="split-label">
+        <span className="secondary" id="split-label">Dividir</span>
+        <div className="segments fitted">
+          {SPLIT_MODES.map((mode) => (
+            <button key={mode} type="button" aria-pressed={split.mode === mode} onClick={() => onSplit({ ...split, mode })}>{MODES[mode]}</button>
+          ))}
         </div>
-      )}
+      </div>
       <fieldset className="field">
         <legend>{future ? "¿Quiénes lo comparten?" : "¿Quién participó?"}</legend>
         <ul className="list">

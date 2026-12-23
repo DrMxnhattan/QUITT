@@ -1,10 +1,10 @@
 import "server-only";
 import { and, asc, desc, eq, exists, inArray, isNull, max, or, sql } from "drizzle-orm";
-import { computeBalances, planTransfers, splitEqually, type Share, type Transfer } from "@/lib/balances";
+import { computeBalances, planTransfers, type Share, type Transfer } from "@/lib/balances";
 import type { Frequency } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
-import { sharesOf, type ExpenseShare, type Split, type SplitMode } from "@/lib/split";
+import { sharesOf, splitFrom, type ExpenseShare, type Split, type SplitMode } from "@/lib/split";
 import { describeChanges, describeExpense, nameOf, note } from "./activity";
 import type { User } from "./auth";
 import type { Db } from "./db";
@@ -20,7 +20,7 @@ export type Expense = {
 };
 export type Recurring = {
   id: string; title: string; amount: number; payerId: string; frequency: Frequency; nextDue: string; reminders: boolean;
-  shares: Share[];
+  split: SplitMode; shares: ExpenseShare[];
   /** What some people already gave the payer for the next charge. */
   advances: Share[];
 };
@@ -72,7 +72,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
   const paid = await db.select().from(payments).where(inArray(payments.ledgerId, ids)).orderBy(desc(payments.createdAt));
 
   const repeats = await db.select().from(recurring).where(inArray(recurring.ledgerId, ids)).orderBy(asc(recurring.nextDue), asc(recurring.createdAt));
-  const repeatMembers = await db.select({ recurringId: recurringMembers.recurringId, memberId: recurringMembers.memberId, advance: recurringMembers.advance })
+  const repeatMembers = await db.select({ recurringId: recurringMembers.recurringId, memberId: recurringMembers.memberId, value: recurringMembers.value, advance: recurringMembers.advance })
     .from(recurringMembers).innerJoin(recurring, eq(recurring.id, recurringMembers.recurringId))
     .innerJoin(members, eq(members.id, recurringMembers.memberId)).where(inArray(recurring.ledgerId, ids)).orderBy(asc(members.position));
   const files = new Map((await db.select({ expenseId: receipts.expenseId, name: receipts.name })
@@ -93,7 +93,7 @@ async function load(db: Db, user: User, rows: (typeof ledgers.$inferSelect)[]): 
         const people = repeatMembers.filter((m) => m.recurringId === r.id);
         return {
           id: r.id, title: r.title, amount: r.amount, payerId: r.payerId, frequency: r.frequency, nextDue: r.nextDue, reminders: r.reminders,
-          shares: splitEqually(r.amount, people.map((m) => m.memberId)),
+          split: r.split, shares: sharesOf(r.amount, people.map((m) => m.memberId), splitFrom(r.split, people)),
           advances: people.flatMap((m) => (m.advance === null ? [] : [{ memberId: m.memberId, amount: m.advance }])),
         };
       }),
@@ -271,7 +271,7 @@ export function requireMembers(ledger: Ledger, ids: string[]): void {
   if (!ids.every((id) => ledger.members.some((m) => m.id === id))) throw new UserError("Esa persona no está en el quitt.");
 }
 
-function sharesFor(ledger: Ledger, input: ExpenseInput): ExpenseShare[] {
+export function sharesFor(ledger: Ledger, input: Split & { amount: number; payerId: string }): ExpenseShare[] {
   requireMembers(ledger, [input.payerId, ...input.participantIds]);
   return sharesOf(input.amount, ledger.members.map((m) => m.id), input);
 }
