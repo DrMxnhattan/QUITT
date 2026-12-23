@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addGroupPerson, removeGroupPerson, replaceExpiredGroupInvite } from "@/app/actions";
-import { Balance } from "./balance";
+import { PersonBalance } from "./balance";
 import { InviteButton } from "./invite-button";
 import { NameSheet } from "./name-sheet";
 import { Sheet } from "./sheet";
@@ -26,7 +26,7 @@ export function GroupPeople({ groupId, groupName, people, code, expires }: Props
               {!person.isMe && <span className="secondary">{person.hasUser ? "Con usuario" : "Sin usuario todavía"}</span>}
             </span>
             {person.canRemove && <button className="link" aria-label={`Quitar a ${person.name} del grupo`} onClick={() => setLeaving(person)}>Quitar</button>}
-            <Balance amount={person.balance} signed />
+            <PersonBalance amount={person.balance} />
           </li>
         ))}
       </ul>

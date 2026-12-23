@@ -6,7 +6,7 @@ import { removeMember, replaceExpiredInvite, saveMember, unlinkMember } from "@/
 import { FREQUENCIES, formatDate, formatDay, formatInstant } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Expense, Ledger, Member } from "@/server/ledgers";
-import { Balance } from "./balance";
+import { PersonBalance } from "./balance";
 import { ExpenseSheet } from "./expense-sheet";
 import { InviteButton } from "./invite-button";
 import { LedgerSheet } from "./ledger-sheet";
@@ -124,7 +124,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, groupPeople, today }
               {ledger.members.map((m) => (
                 <li key={m.id} className="row">
                   <span className="grow">{m.id === myId ? "Tú" : m.name}</span>
-                  <Balance amount={ledger.balances[m.id] ?? 0} signed />
+                  <PersonBalance amount={ledger.balances[m.id] ?? 0} />
                 </li>
               ))}
             </ul>

@@ -2,13 +2,19 @@ import { formatMoney, formatSigned } from "@/lib/money";
 
 const tone = (amount: number) => (amount > 0 ? "positive" : amount < 0 ? "negative" : "zero");
 
+type Props = { amount: number; large?: boolean };
+
+/** The reader's own balance, beside the word that explains it. Green is what others owe them. */
+export function Balance({ amount, large = false }: Props) {
+  return <span className={`money ${tone(amount)}${large ? " large" : ""}`}>{formatMoney(amount)}</span>;
+}
+
 /**
- * `amount` is positive when the person is owed money, as everywhere else in the code. It is shown the other way
- * around, by the owner's choice: "−" and orange for what others still owe them, "+" and green for what they owe.
+ * Each person's balance in the lists of a ledger or a group. By the owner's choice it is shown the other way around
+ * from the rest of the code: "−" and orange for what others owe the person, "+" and green for what the person owes.
  */
-export function Balance({ amount, signed = false, large = false }: { amount: number; signed?: boolean; large?: boolean }) {
-  const shown = -amount;
-  return <span className={`money ${tone(shown)}${large ? " large" : ""}`}>{signed ? formatSigned(shown) : formatMoney(shown)}</span>;
+export function PersonBalance({ amount }: { amount: number }) {
+  return <span className={`money ${tone(-amount)}`}>{formatSigned(-amount)}</span>;
 }
 
 export const balanceWord = (amount: number) => (amount > 0 ? "Te deben" : amount < 0 ? "Debes" : "En cero");
