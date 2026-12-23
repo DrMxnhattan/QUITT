@@ -1,12 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { replaceExpiredInvite } from "@/app/actions";
+import type { Result } from "@/app/actions";
 import { ActionButton } from "./action-button";
 
-type Props = { ledgerId: string; ledgerName: string; code: string | null; expires: string };
+type Props = {
+  /** Of the ledger or group. */
+  name: string;
+  code: string | null;
+  expires: string;
+  /** Makes a new link once the old one expired. */
+  onCreate: () => Promise<Result>;
+};
 
-export function InviteButton({ ledgerId, ledgerName, code, expires }: Props) {
+export function InviteButton({ name, code, expires, onCreate }: Props) {
   const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
   const [link, setLink] = useState("");
   const share = async () => {
@@ -15,7 +22,7 @@ export function InviteButton({ ledgerId, ledgerName, code, expires }: Props) {
     // Phones offer their own list of apps. On computers, copying is quicker.
     if (matchMedia("(pointer: coarse)").matches && navigator.share) {
       try {
-        await navigator.share({ title: `Únete a ${ledgerName}`, url });
+        await navigator.share({ title: `Únete a ${name}`, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -30,7 +37,7 @@ export function InviteButton({ ledgerId, ledgerName, code, expires }: Props) {
     }
   };
   if (!code) {
-    return <ActionButton className="button" action={() => replaceExpiredInvite(ledgerId)}>Crear enlace de invitación</ActionButton>;
+    return <ActionButton className="button" action={onCreate}>Crear enlace de invitación</ActionButton>;
   }
   return (
     <>

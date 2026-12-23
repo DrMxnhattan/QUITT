@@ -46,6 +46,12 @@ export const myGroups = cache(async () => {
   });
 });
 
+/** The groups where a new ledger can go, with who would take part in it. */
+export async function myGroupChoices() {
+  const user = await requireUser();
+  return (await myGroups()).map(({ id, name, people }) => ({ id, name, people: people.map((p) => ({ key: p.key, name: p.name, isMe: p.userId === user.id })) }));
+}
+
 export const myGroup = cache(async (id: string) => {
   const user = await requireUser();
   const group = z.uuid().safeParse(id).success ? await getGroup(await upToDateDb(), user, id) : null;

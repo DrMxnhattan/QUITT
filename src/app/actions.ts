@@ -38,6 +38,8 @@ export type RecoverState = SecretState & { email?: string };
 const nextPath = (form: FormData) => safeNext(form.get("next"));
 
 const id = z.uuid("Algo no coincide. Recarga la página.");
+/** The key that `findPeople` gives to a person of a group. */
+const personKey = z.string().max(200);
 const label = (what: string, length = 60) =>
   z.string().trim().min(1, `Escribe ${what}.`).max(length, `Usa máximo ${length} caracteres.`);
 const email = z.string().trim().max(254).pipe(z.email("Revisa el correo."));
@@ -188,12 +190,12 @@ const DAY = 24 * 60;
 const limitLedgers = (db: Db, user: User) =>
   spend(db, [{ key: `cuentas:${user.id}`, max: 40, minutes: DAY }], "Hoy ya creaste muchos quitts. Vuelve a intentarlo mañana.");
 
-export async function createLedger(name: string, people: string[], groupId: string | null): Promise<Result> {
+export async function createLedger(name: string, people: string[], groupId: string | null, groupPeople: string[]): Promise<Result> {
   const user = await requireUser();
   let ledgerId = "";
   const result = await attempt(async () => {
-    const input = z.object({ name: label("el nombre del quitt"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable() })
-      .parse({ name, people, groupId });
+    const input = z.object({ name: label("el nombre del quitt"), people: z.array(label("los nombres")).max(50, "Máximo 50 personas."), groupId: id.nullable(), groupPeople: z.array(personKey).max(100) })
+      .parse({ name, people, groupId, groupPeople });
     const db = await getDb();
     await limitLedgers(db, user);
     ledgerId = await ledgers.createLedger(db, user, input);
@@ -281,9 +283,8 @@ export async function deleteGroup(groupId: string): Promise<Result> {
 
 /** `from` and `to` are the keys that `findPeople` gives. */
 export async function markGroupPaid(groupId: string, from: string, to: string, amount: number): Promise<Result> {
-  const key = z.string().max(200);
   return change((db, user) => groups.markGroupPaid(db, user, id.parse(groupId),
-    z.object({ from: key, to: key, amount: z.number().int().positive() }).parse({ from, to, amount })));
+    z.object({ from: personKey, to: personKey, amount: z.number().int().positive() }).parse({ from, to, amount })));
 }
 
 export async function undoGroupPayment(groupId: string, paymentId: string): Promise<Result> {
@@ -298,15 +299,31 @@ export async function reopenGroup(groupId: string, settlementId: string): Promis
   return change((db, user) => groups.reopenGroup(db, user, id.parse(groupId), id.parse(settlementId)));
 }
 
-export async function acceptInvite(code: string, choice: { memberId: string } | { name: string }): Promise<Result> {
+export async function acceptInvite(code: string, choice: invites.Choice): Promise<Result> {
   const user = await requireUser();
-  let ledgerId = "";
+  let path = "/";
   const result = await attempt(async () => {
-    const valid = z.union([z.object({ memberId: id }), z.object({ name: label("tu nombre o un seudónimo") })]).parse(choice);
-    ledgerId = await invites.acceptInvite(await getDb(), user, z.string().max(100).parse(code), valid);
+    const valid = z.union([z.object({ memberId: personKey }), z.object({ name: label("tu nombre o un seudónimo") })]).parse(choice);
+    path = await invites.acceptInvite(await getDb(), user, z.string().max(100).parse(code), valid);
   });
   if (result.error) return result;
-  redirect(`/cuentas/${ledgerId}`);
+  redirect(path);
+}
+
+export async function renewGroupInvite(groupId: string): Promise<Result> {
+  return change((db, user) => invites.renewGroupInvite(db, user, id.parse(groupId)));
+}
+
+export async function replaceExpiredGroupInvite(groupId: string): Promise<Result> {
+  return change((db, user) => invites.replaceExpiredGroupInvite(db, user, id.parse(groupId)));
+}
+
+export async function addGroupPerson(groupId: string, name: string): Promise<Result> {
+  return change((db, user) => groups.addGroupPerson(db, user, id.parse(groupId), label("el nombre").parse(name)));
+}
+
+export async function removeGroupPerson(groupId: string, key: string): Promise<Result> {
+  return change((db, user) => groups.removeGroupPerson(db, user, id.parse(groupId), personKey.parse(key)));
 }
 
 export async function renewInvite(ledgerId: string): Promise<Result> {

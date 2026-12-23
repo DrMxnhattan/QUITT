@@ -1,13 +1,14 @@
 import type { Transfer } from "./balances";
 
 export type Person = { key: string; name: string; userId: string | null; memberIds: string[] };
-type LedgerPeople = { members: { id: string; name: string; userId: string | null }[]; balances: Record<string, number> };
+type People = { members: { id: string; name: string; userId: string | null }[] };
+type LedgerPeople = People & { balances: Record<string, number> };
 
 /**
  * Finds who is who across the ledgers of a group. Members linked to the same user are one person.
  * A member without a user joins the only person with that name, or else the others without a user who share it.
  */
-export function findPeople(ledgers: LedgerPeople[]): Person[] {
+export function findPeople(ledgers: People[]): Person[] {
   const members = ledgers.flatMap((ledger) => ledger.members);
   const usersByName = new Map<string, Set<string>>();
   for (const { name, userId } of members) {

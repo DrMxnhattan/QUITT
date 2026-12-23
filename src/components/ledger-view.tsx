@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { removeMember, saveMember, unlinkMember } from "@/app/actions";
+import { removeMember, replaceExpiredInvite, saveMember, unlinkMember } from "@/app/actions";
 import { FREQUENCIES, formatDate, formatDay, formatInstant } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Expense, Ledger, Member } from "@/server/ledgers";
@@ -18,9 +18,9 @@ const TABS = { expenses: "Gastos", balances: "Saldos", people: "Personas" } as c
 type Tab = keyof typeof TABS;
 type OpenSheet = { kind: "expense"; expense?: Expense } | { kind: "member"; member?: Member } | { kind: "ledger" } | { kind: "recurring" };
 
-type Props = { ledger: Ledger; myId: string | null; isOwner: boolean; groups: { id: string; name: string }[]; today: string };
+type Props = { ledger: Ledger; myId: string | null; isOwner: boolean; groups: { id: string; name: string }[]; groupPeople: string[]; today: string };
 
-export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
+export function LedgerView({ ledger, myId, isOwner, groups, groupPeople, today }: Props) {
   const [tab, setTab] = useState<Tab>("expenses");
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const close = () => setSheet(null);
@@ -31,7 +31,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
 
   const memberExtras = (member?: Member): Extra[] => {
     if (!member || member.userId === ledger.ownerId) return [];
-    const remove = { label: "Quitar del quitt", confirm: "Toca otra vez para quitarla", run: () => removeMember(ledger.id, member.id) };
+    const remove = { label: "Quitar del quitt", confirm: ledger.groupId ? "Seguirá en el grupo. Toca otra vez" : "Toca otra vez para quitarla", run: () => removeMember(ledger.id, member.id) };
     const unlink = { label: "Desasociar su usuario", confirm: "Dejará de ver el quitt. Toca otra vez", run: () => unlinkMember(ledger.id, member.id) };
     return isOwner && member.userId ? [unlink, remove] : [remove];
   };
@@ -142,7 +142,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
                 </li>
               ))}
             </ul>
-            {ledger.canEdit && <InviteButton ledgerId={ledger.id} ledgerName={ledger.name} code={ledger.inviteCode} expires={formatInstant(ledger.inviteExpiresAt)} />}
+            {ledger.canEdit && <InviteButton name={ledger.name} code={ledger.inviteCode} expires={formatInstant(ledger.inviteExpiresAt)} onCreate={() => replaceExpiredInvite(ledger.id)} />}
             {ledger.canEdit && <button className="button quiet" onClick={() => setSheet({ kind: "member" })}>Agregar persona</button>}
           </section>
         </div>
@@ -153,7 +153,7 @@ export function LedgerView({ ledger, myId, isOwner, groups, today }: Props) {
       )}
       {sheet?.kind === "recurring" && <RecurringSheet ledgers={[{ id: ledger.id, name: ledger.name, members: ledger.members, myId }]} ledgerId={ledger.id} today={today} onClose={close} />}
       {sheet?.kind === "member" && (
-        <NameSheet title={sheet.member ? "Editar persona" : "Agregar persona"} initial={sheet.member?.name} onClose={close}
+        <NameSheet title={sheet.member ? "Editar persona" : "Agregar persona"} initial={sheet.member?.name} onClose={close} suggestions={sheet.member ? [] : groupPeople}
           onSave={(name) => saveMember(ledger.id, sheet.member?.id ?? null, name)}
           extras={memberExtras(sheet.member)} />
       )}

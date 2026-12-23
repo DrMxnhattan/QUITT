@@ -57,6 +57,13 @@
       "when": 1798036472264,
       "tag": "0007_repartos_periodicos",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798037929136,
+      "tag": "0008_grupos_compartidos",
+      "breakpoints": true
     }
   ]
 }

@@ -50,13 +50,36 @@ export const backups = pgTable("backups", {
   createdAt: createdAt(),
 });
 
+const invitation = () => ({
+  /** The secret part of the invitation link. */
+  inviteCode: text("invite_code").notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '7 days'`),
+});
+
 /** Several ledgers that are settled together, such as those of one trip. */
 export const groups = pgTable("groups", {
   id: id(),
   name: text("name").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  ...invitation(),
   createdAt: createdAt(),
 });
+
+/**
+ * People who are in a group by themselves, whether or not they are in its ledgers. The people of its ledgers are
+ * in it too: `peopleOf` puts both together.
+ */
+export const groupMembers = pgTable("group_members", {
+  id: id(),
+  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("group_members_group_user_idx").on(t.groupId, t.userId),
+  uniqueIndex("group_members_group_name_idx").on(t.groupId, sql`lower(${t.name})`),
+  index("group_members_user_idx").on(t.userId),
+]);
 
 /** What the interface calls a "quitt". */
 export const ledgers = pgTable("ledgers", {
@@ -64,9 +87,7 @@ export const ledgers = pgTable("ledgers", {
   name: text("name").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
-  /** The secret part of the invitation link. */
-  inviteCode: text("invite_code").notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
-  inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '7 days'`),
+  ...invitation(),
   createdAt: createdAt(),
 }, (t) => [index("ledgers_group_idx").on(t.groupId)]);
 

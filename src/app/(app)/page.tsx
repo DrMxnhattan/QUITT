@@ -6,7 +6,7 @@ import { NewGroup } from "@/components/new-group";
 import { NewLedger } from "@/components/new-ledger";
 import { Notices } from "@/components/notices";
 import { canSendMail } from "@/server/mail";
-import { myGroups, myLedgers, myNotices } from "@/server/queries";
+import { myGroupChoices, myGroups, myLedgers, myNotices } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
 export default async function HomePage() {
@@ -19,7 +19,7 @@ export default async function HomePage() {
     <div className="stack">
       <div className="bar">
         <h1>QUITT</h1>
-        <div className="actions"><NewGroup /><NewLedger groups={groups.map(({ id, name }) => ({ id, name }))} /></div>
+        <div className="actions"><NewGroup /><NewLedger groups={await myGroupChoices()} /></div>
       </div>
       {user.secretHint === null && !canSendMail() && (
         <section className="card padded section">

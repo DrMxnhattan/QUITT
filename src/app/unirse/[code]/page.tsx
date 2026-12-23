@@ -25,7 +25,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
       </main>
     );
   }
-  if (invite.members.some((m) => m.isMe)) redirect(`/cuentas/${invite.ledgerId}`);
+  if (invite.members.some((m) => m.isMe)) redirect(invite.path);
 
   const next = `/unirse/${code}`;
   return (
@@ -33,7 +33,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
       <div className="stack">
         <div>
           <p className="secondary">{invite.ownerName} te invitó a</p>
-          <h1>{invite.ledgerName}</h1>
+          <h1>{invite.name}</h1>
         </div>
         {user ? (
           <JoinForm code={code} members={invite.members.map(({ id, name, taken }) => ({ id, name, taken }))} suggestion={user.name} />

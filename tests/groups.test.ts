@@ -103,6 +103,55 @@ describe("groups", () => {
   });
 });
 
+describe("people of a group", () => {
+  const names = async (id: string, as = manuel) => (await group(id, as)).people.map((p) => p.name);
+  const key = async (id: string, name: string) => (await group(id)).people.find((p) => p.name === name)!.key;
+
+  it("starts a ledger with the chosen people, and keeps in the group whoever leaves one", async () => {
+    const id = await groups.createGroup(db, manuel, "Paseo");
+    await groups.addGroupPerson(db, manuel, id, "Laura");
+    await groups.addGroupPerson(db, manuel, id, "Andrés");
+    await expect(groups.addGroupPerson(db, manuel, id, "ANDRÉS")).rejects.toThrow("ya está en el grupo");
+    const code = (await group(id)).inviteCode!;
+    expect(await invites.findInvite(db, code, laura.id)).toMatchObject({ path: `/grupos/${id}`, name: "Paseo" });
+    expect(await invites.acceptInvite(db, laura, code, { memberId: await key(id, "Laura") })).toBe(`/grupos/${id}`);
+    expect((await names(id, laura)).toSorted()).toEqual(["Andrés", "Laura", "Manuel"]);
+
+    const a = await ledgers.createLedger(db, manuel, { name: "Bote", people: ["Camila"], groupId: id, groupPeople: [await key(id, "Laura")] });
+    expect((await ledger(a)).members.map((m) => [m.name, m.userId])).toEqual([["Manuel", manuel.id], ["Laura", laura.id], ["Camila", null]]);
+    await expect(groups.removeGroupPerson(db, manuel, id, await key(id, "Camila"))).rejects.toThrow("algún quitt");
+    await ledgers.removeMember(db, manuel, a, await memberId(a, "Camila"));
+    await ledgers.removeMember(db, manuel, a, await memberId(a, "Laura"));
+    expect((await names(id)).toSorted()).toEqual(["Andrés", "Camila", "Laura", "Manuel"]);
+    expect(await ledger(a, laura)).toMatchObject({ canEdit: false });
+    await ledgers.addMember(db, manuel, a, "Laura");
+    expect(await ledger(a, laura)).toMatchObject({ canEdit: true });
+
+    await ledgers.deleteLedger(db, manuel, a);
+    expect((await names(id)).length).toBe(4);
+    await expect(groups.removeGroupPerson(db, laura, id, await key(id, "Manuel"))).rejects.toThrow("creó el grupo");
+    await groups.removeGroupPerson(db, laura, id, await key(id, "Camila"));
+    await groups.removeGroupPerson(db, manuel, id, await key(id, "Laura"));
+    expect(await groups.getGroup(db, laura, id)).toBeNull();
+    await expect(ledgers.createLedger(db, manuel, { name: "X", people: [], groupId: id, groupPeople: ["name:nadie"] })).rejects.toThrow("cambiaron");
+  });
+
+  it("links a name in every ledger, with a link that can be renewed", async () => {
+    const { id, a, b } = await trip();
+    const code = (await group(id)).inviteCode!;
+    await invites.acceptInvite(db, laura, code, { memberId: "name:laura" });
+    for (const l of [a, b]) expect((await ledger(l)).members[1]!.userId).toBe(laura.id);
+    await expect(invites.acceptInvite(db, otra, code, { memberId: "name:laura" })).rejects.toThrow("ya está asociado");
+    await expect(invites.acceptInvite(db, otra, code, { name: "andrés" })).rejects.toThrow("ya está en la lista");
+    await expect(invites.renewGroupInvite(db, laura, id)).rejects.toThrow("creó el grupo");
+    await invites.unlinkMember(db, manuel, a, await memberId(a, "Laura"));
+    expect(await groups.getGroup(db, laura, id)).toBeNull();
+    await invites.renewGroupInvite(db, manuel, id);
+    expect(await invites.findInvite(db, code, null)).toBeNull();
+    await expect(invites.acceptInvite(db, laura, code, { name: "Laura 2" })).rejects.toThrow("ya no sirve");
+  });
+});
+
 describe("invites", () => {
   it("links a name once, across the group, and lets others only look at ledgers they are not in", async () => {
     const { id, a, b } = await trip();

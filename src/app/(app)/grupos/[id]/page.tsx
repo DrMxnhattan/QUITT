@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Balance, balanceWord } from "@/components/balance";
 import { EditGroup } from "@/components/edit-group";
+import { GroupPeople } from "@/components/group-people";
 import { Icon } from "@/components/icon";
 import { LedgerList } from "@/components/ledger-list";
 import { NewLedger } from "@/components/new-ledger";
-import { myGroup, myGroups } from "@/server/queries";
+import { formatInstant } from "@/lib/dates";
+import { myGroup, myGroupChoices } from "@/server/queries";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -21,6 +23,11 @@ export default async function GroupPage({ params }: Props) {
     const me = ledger.members.find((m) => m.userId === user.id);
     return { ...ledger, myBalance: me ? (ledger.balances[me.id] ?? 0) : 0 };
   });
+  const isOwner = group.ownerId === user.id;
+  const people = group.people.map((p) => ({
+    key: p.key, name: p.name, isMe: p.key === myKey, hasUser: p.userId !== null, balance: group.balances[p.key] ?? 0,
+    canRemove: p.memberIds.length === 0 && p.userId !== group.ownerId && (isOwner || !p.userId),
+  }));
   const hint = together === 0
     ? "No hay nada pendiente entre ustedes."
     : group.payments.length === 0 && apart > together
@@ -33,7 +40,7 @@ export default async function GroupPage({ params }: Props) {
       <div>
         <h1>{group.name}</h1>
         <p className="secondary">{new Intl.ListFormat("es").format(group.people.map((p) => p.name))}</p>
-        {group.ownerId === user.id && <EditGroup id={group.id} name={group.name} />}
+        {isOwner && <EditGroup id={group.id} name={group.name} />}
       </div>
       {ledgers.length > 0 && (
         <section className="card padded bar">
@@ -46,25 +53,12 @@ export default async function GroupPage({ params }: Props) {
         </section>
       )}
       <section className="section">
-        <div className="bar"><h2>Quitts</h2><NewLedger label="Agregar quitt" groups={(await myGroups()).map(({ id, name }) => ({ id, name }))} groupId={group.id} /></div>
+        <div className="bar"><h2>Quitts</h2><NewLedger label="Agregar quitt" groups={await myGroupChoices()} groupId={group.id} /></div>
         {ledgers.length > 0 ? <LedgerList ledgers={ledgers} /> : (
-          <p className="card padded secondary">Este grupo está vacío. Agrega un quitt nuevo, o abre uno que ya tengas y elige este grupo en «Editar quitt».</p>
+          <p className="card padded secondary">Este grupo todavía no tiene quitts. Agrega un quitt nuevo, o abre uno que ya tengas y elige este grupo en «Editar quitt».</p>
         )}
       </section>
-      {ledgers.length > 0 && (
-        <section className="section">
-          <h2>Saldo de cada persona</h2>
-          <ul className="card list">
-            {group.people.map((person) => (
-              <li key={person.key} className="row">
-                <span className={`avatar${person.userId ? " linked" : ""}`} aria-hidden="true">{[...person.name][0]?.toUpperCase()}</span>
-                <span className="grow">{person.key === myKey ? "Tú" : person.name}</span>
-                <Balance amount={group.balances[person.key] ?? 0} signed />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <GroupPeople groupId={group.id} groupName={group.name} people={people} code={group.inviteCode} expires={formatInstant(group.inviteExpiresAt)} />
     </div>
   );
 }

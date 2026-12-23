@@ -17,7 +17,7 @@ Abre http://localhost:3000. No hay que instalar una base de datos: los datos que
 
 - Registro, quitts (listas de gastos compartidos), personas, gastos y saldos. Cada gasto o pago periódico se divide a partes iguales, por partes o por importes.
 - Se puede instalar desde el navegador, en computador, Android y iPhone.
-- Grupos de quitts, que se resuelven con una sola tanda de transferencias.
+- Grupos de quitts, que se resuelven con una sola tanda de transferencias. Un grupo se comparte con su propio enlace, y sus participantes salen ya puestos en cada quitt nuevo.
 - Enlace de invitación, para que cada persona se asocie a su nombre o se agregue.
 - Opciones de pago en el perfil, visibles para quien tiene que pagar.
 - Un soporte por gasto: foto o PDF de máximo 3 MB, guardado en la base de datos.
