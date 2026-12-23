@@ -66,7 +66,7 @@ test("agrupar quitts, invitar por enlace y resolver el grupo", async ({ page, is
   await expect(page.getByText("Juntas se resuelven con 2 transferencias, en vez de 4 por separado.")).toBeVisible();
   await shot(page, "grupo");
   await laura.goto(groupUrl);
-  await expect(laura.getByText("+$ 160.000")).toBeVisible();
+  await expect(laura.getByText("−$ 160.000")).toBeVisible();
   await laura.getByRole("link", { name: "Resolver grupo" }).click();
   await expect(laura.getByText("@laura.ejemplo")).toHaveCount(0);
 

@@ -58,9 +58,9 @@ test("dividir un gasto por partes y por importes", async ({ page, isMobile }, in
   await expect(page.getByText("Tu parte $ 30.000")).toBeVisible();
 
   if (isMobile) await page.getByRole("button", { name: "Saldos" }).click();
-  await expect(page.getByText("+$ 70.000")).toBeVisible();
-  await expect(page.getByText("−$ 60.000")).toBeVisible();
-  await expect(page.getByText("−$ 10.000")).toBeVisible();
+  await expect(page.getByText("−$ 70.000")).toBeVisible();
+  await expect(page.getByText("+$ 60.000")).toBeVisible();
+  await expect(page.getByText("+$ 10.000")).toBeVisible();
   if (isMobile) await page.getByRole("button", { name: "Gastos" }).click();
 
   await page.getByRole("button", { name: /La Chiqui/ }).click();

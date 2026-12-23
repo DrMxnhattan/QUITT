@@ -24,8 +24,8 @@ test("registrar, dividir un gasto y quedar en cero", async ({ page, isMobile, br
   await expect(page.getByText("Tu parte $ 50.000")).toBeVisible();
 
   if (isMobile) await page.getByRole("button", { name: "Saldos" }).click();
-  await expect(page.getByText("+$ 50.000")).toBeVisible();
   await expect(page.getByText("−$ 50.000")).toBeVisible();
+  await expect(page.getByText("+$ 50.000")).toBeVisible();
   if (isMobile) await page.getByRole("button", { name: "Gastos" }).click();
   await shot("cuenta");
 
