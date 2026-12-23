@@ -74,9 +74,9 @@ test("editar y eliminar", async ({ page, isMobile }, info) => {
   const sheet = page.getByRole("dialog");
   if (isMobile) await page.getByRole("button", { name: "Personas" }).click();
   await page.getByRole("button", { name: "Agregar persona" }).click();
-  await sheet.getByLabel("Nombre").fill("manuel");
+  await sheet.getByLabel("Nombre").fill("manuel rojas");
   await sheet.getByRole("button", { name: "Guardar" }).click();
-  await expect(sheet.getByRole("alert")).toHaveText("manuel ya está en la lista.");
+  await expect(sheet.getByRole("alert")).toHaveText("manuel rojas ya está en la lista.");
   await sheet.getByLabel("Nombre").fill("Camila");
   await sheet.getByRole("button", { name: "Guardar" }).click();
   await expect(sheet).toBeHidden();

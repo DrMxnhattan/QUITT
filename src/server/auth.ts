@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { UserError } from "@/lib/errors";
+import type { PersonColumns } from "@/lib/person";
 import type { Db } from "./db";
 import { forget, giveBack, spend } from "./limits";
 import { hashPassword, isOutdated, verifyPassword } from "./passwords";
@@ -10,10 +11,10 @@ import { sessions, users } from "./schema";
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 
-export type User = { id: string; name: string; email: string; verified: boolean; /** Of their secret word, or null without one. */ secretHint: string | null };
+export type User = { id: string; name: string; email: string; verified: boolean; /** Of their secret word, or null without one. */ secretHint: string | null; /** Whether they gave their full name, birth date and origin. */ hasPerson: boolean };
 
-const toUser = ({ id, name, email, emailVerifiedAt, secretHint }: Omit<typeof users.$inferSelect, "passwordHash" | "secretHash" | "createdAt">): User =>
-  ({ id, name, email, verified: emailVerifiedAt !== null, secretHint });
+const toUser = ({ id, name, email, emailVerifiedAt, secretHint, firstName }: Pick<typeof users.$inferSelect, "id" | "name" | "email" | "emailVerifiedAt" | "secretHint" | "firstName">): User =>
+  ({ id, name, email, verified: emailVerifiedAt !== null, secretHint, hasPerson: firstName !== null });
 
 // Checked when the email is unknown, so that the answer takes as long as for a known one.
 let decoy: Promise<string> | undefined;
@@ -21,13 +22,13 @@ let decoy: Promise<string> | undefined;
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** `ip` is where the request comes from, when that is known. */
-export async function registerUser(db: Db, input: { name: string; email: string; password: string }, ip: string | null = null): Promise<User> {
+export async function registerUser(db: Db, { email, password, ...person }: { email: string; password: string } & (PersonColumns | { name: string }), ip: string | null = null): Promise<User> {
   await spend(db, [
     ...(ip ? [{ key: `registro:${ip}`, max: 10, minutes: 60 }] : []),
     { key: "registro", max: 100, minutes: 60 },
   ], "Se están creando muchos usuarios. Vuelve a intentarlo en una hora.");
   const [user] = await db.insert(users)
-    .values({ name: input.name, email: input.email.toLowerCase(), passwordHash: await hashPassword(input.password) })
+    .values({ ...person, email: email.toLowerCase(), passwordHash: await hashPassword(password) })
     .onConflictDoNothing({ target: users.email })
     .returning();
   if (!user) throw new UserError("Ya hay una cuenta con ese correo. Inicia sesión.");
@@ -73,7 +74,7 @@ export async function createSession(db: Db, userId: string): Promise<{ token: st
 }
 
 export async function findSessionUser(db: Db, token: string): Promise<User | null> {
-  const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt, secretHint: users.secretHint })
+  const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt, secretHint: users.secretHint, firstName: users.firstName })
     .from(sessions).innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())));
   return user ? toUser(user) : null;

@@ -71,6 +71,13 @@
       "when": 1798041747794,
       "tag": "0009_comprobantes_por_persona",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798046978199,
+      "tag": "0010_datos_personales",
+      "breakpoints": true
     }
   ]
 }

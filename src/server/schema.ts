@@ -8,7 +8,18 @@ const pesos = () => bigint("amount", { mode: "number" }).notNull();
 
 export const users = pgTable("users", {
   id: id(),
+  /** What others see: the first name and surname, or whatever was typed before those were asked for. */
   name: text("name").notNull(),
+  /** In capitals. These and the rest about the person are empty until they fill them in, all at once. */
+  firstName: text("first_name"),
+  secondName: text("second_name"),
+  thirdName: text("third_name"),
+  firstSurname: text("first_surname"),
+  secondSurname: text("second_surname"),
+  birthDate: date("birth_date", { mode: "string" }),
+  /** The ISO code of where they are from. */
+  country: text("country"),
+  city: text("city"),
   /** Always stored in lower case. */
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),

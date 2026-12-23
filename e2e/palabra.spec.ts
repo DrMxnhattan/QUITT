@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillRegistration } from "./ayudas";
+import { fillRegistration, skipSteps } from "./ayudas";
 
 test("volver a entrar con la palabra secreta", async ({ page, browser }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/pantallas/${info.project.name}-${name}.png` });
@@ -7,7 +7,7 @@ test("volver a entrar con la palabra secreta", async ({ page, browser }, info) =
   const email = await fillRegistration(page, "Manuel");
 
   // Whoever leaves it for later still sees the reminder.
-  await page.getByRole("link", { name: "Ahora no" }).click();
+  await skipSteps(page);
   await expect(page.getByRole("heading", { name: "QUITT", exact: true })).toBeVisible();
   await shot("palabra-aviso");
   await page.getByRole("link", { name: "Elegirla" }).click();

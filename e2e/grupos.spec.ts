@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addExpense, fillRegistration, register } from "./ayudas";
+import { addExpense, fillRegistration, register, skipSteps } from "./ayudas";
 
 test("agrupar quitts, invitar por enlace y resolver el grupo", async ({ page, isMobile, browser }, info) => {
   const shot = (p: typeof page, name: string) => p.screenshot({ path: `test-results/pantallas/${info.project.name}-${name}.png`, fullPage: true });
@@ -37,12 +37,12 @@ test("agrupar quitts, invitar por enlace y resolver el grupo", async ({ page, is
   const link = await page.getByLabel("Copia este enlace").inputValue();
   const laura = await (await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL })).newPage();
   await laura.goto(link);
-  await expect(laura.getByText("Manuel te invitó a")).toBeVisible();
+  await expect(laura.getByText("MANUEL ROJAS te invitó a")).toBeVisible();
   await expect(laura.getByText("Andrés")).toHaveCount(0);
   await laura.getByRole("link", { name: "Crear mi usuario" }).click();
   await fillRegistration(laura, "Laura");
-  await laura.getByRole("link", { name: "Ahora no" }).click();
-  await expect(laura.getByRole("radio", { name: /Manuel/ })).toBeDisabled();
+  await skipSteps(laura);
+  await expect(laura.getByRole("radio", { name: /MANUEL ROJAS/ })).toBeDisabled();
   await expect(laura.getByRole("radio", { name: "Laura" })).toBeChecked();
   await shot(laura, "invitacion");
   await laura.getByRole("button", { name: "Entrar como Laura" }).click();
@@ -161,7 +161,7 @@ test("compartir un grupo completo y quitar a alguien de un solo quitt", async ({
   await expect(page.getByText("3 personas")).toBeVisible();
 
   await page.goto(groupUrl);
-  await expect(page.getByText("Manuel, Laura, Camila y Andrés")).toBeVisible();
+  await expect(page.getByText("MANUEL ROJAS, Laura, Camila y Andrés")).toBeVisible();
   await laura.goto(groupUrl);
   await laura.getByRole("link", { name: /Buceo/ }).click();
   await expect(laura.getByRole("button", { name: "Agregar gasto" })).toBeVisible();

@@ -3,10 +3,14 @@ import Link from "next/link";
 import { logOut } from "@/app/actions";
 import { PaymentMethods } from "@/components/payment-methods";
 import { ThemePicker } from "@/components/theme-picker";
+import { countryName } from "@/lib/countries";
+import { formatDate, today } from "@/lib/dates";
+import { ageOn } from "@/lib/person";
 import { readTheme } from "@/lib/theme";
 import { getDb } from "@/server/db";
 import { canSendMail } from "@/server/mail";
 import { methodsOf } from "@/server/payment-methods";
+import { personOf } from "@/server/person";
 import { requireUser } from "@/server/session";
 
 export const metadata = { title: "Mi cuenta" };
@@ -14,6 +18,13 @@ export const metadata = { title: "Mi cuenta" };
 export default async function ProfilePage() {
   const user = await requireUser();
   const methods = (await methodsOf(await getDb(), [user.id])).get(user.id)!;
+  const person = await personOf(await getDb(), user);
+  const age = person && ageOn(today(), person.birthDate);
+  const facts = person && [
+    ["Nombres", person.names], ["Apellidos", person.surnames],
+    ["Nacimiento", `${formatDate(person.birthDate)} (${age} ${age === 1 ? "año" : "años"})`],
+    ["De dónde eres", `${person.city}, ${countryName(person.country)}`],
+  ];
   return (
     <div className="stack narrow">
       <h1>Mi cuenta</h1>
@@ -22,6 +33,18 @@ export default async function ProfilePage() {
           <span className="avatar linked" aria-hidden="true">{[...user.name][0]?.toUpperCase()}</span>
           <span className="grow"><span className="strong">{user.name}</span><span className="secondary">{user.email}</span></span>
         </div>
+      </section>
+      <section className="section">
+        <h2>Mis datos</h2>
+        {facts && (
+          <ul className="card list">
+            {facts.map(([what, value]) => <li key={what} className="row"><span className="grow secondary">{what}</span><span className="fact">{value}</span></li>)}
+          </ul>
+        )}
+        <p className="secondary">{facts
+          ? "Las demás personas solo ven tu primer nombre y tu primer apellido."
+          : "Nos faltan tus nombres y apellidos, tu fecha de nacimiento y de dónde eres."}</p>
+        <Link className="button quiet" href="/mis-datos">{facts ? "Cambiar mis datos" : "Completar mis datos"}</Link>
       </section>
       <section className="section">
         <h2>Cómo me pueden pagar</h2>

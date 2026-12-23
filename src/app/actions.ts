@@ -9,6 +9,8 @@ import { UserError } from "@/lib/errors";
 import { PAYMENT_TYPES, hasCardNumber, isInPerson, type PaymentType } from "@/lib/payment-types";
 import { FREQUENCIES, oldestCharge, today, type Frequency } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
+import { isCountry } from "@/lib/countries";
+import { isBirthDate, personColumns, type PersonInput } from "@/lib/person";
 import { safeNext } from "@/lib/next-path";
 import { SPLIT_MODES, type Split } from "@/lib/split";
 import { readTheme } from "@/lib/theme";
@@ -21,6 +23,7 @@ import * as ledgers from "@/server/ledgers";
 import { spend } from "@/server/limits";
 import { canSendMail } from "@/server/mail";
 import * as methods from "@/server/payment-methods";
+import * as people from "@/server/person";
 import * as recovery from "@/server/recovery";
 import { readReceipt } from "@/server/receipts";
 import * as recurring from "@/server/recurring";
@@ -29,7 +32,8 @@ import type { SharePart } from "@/server/share-payments";
 import { clientIp, currentUser, endSession, justSignedIn, requireUser, startSession } from "@/server/session";
 
 export type Result = { error?: string };
-export type AuthState = Result & { name?: string; email?: string };
+export type PersonState = Result & { person?: PersonInput };
+export type AuthState = PersonState & { email?: string };
 /** `done` is what to tell the person. */
 export type MailState = Result & { done?: string };
 
@@ -45,6 +49,16 @@ const personKey = z.string().max(200);
 const label = (what: string, length = 60) =>
   z.string().trim().min(1, `Escribe ${what}.`).max(length, `Usa máximo ${length} caracteres.`);
 const email = z.string().trim().max(254).pipe(z.email("Revisa el correo."));
+const nameLabel = (what: string) => label(what).regex(/^[\p{L}\p{M}\s.'’´`-]*\p{L}[\p{L}\p{M}\s.'’´`-]*$/u, `Escribe ${what} solo con letras.`);
+const personInput = z.object({
+  names: nameLabel("tus nombres"), surnames: nameLabel("tus apellidos"),
+  birthDate: z.iso.date("Escribe tu fecha de nacimiento.").refine((day) => isBirthDate(day, today()), "Revisa tu fecha de nacimiento."),
+  country: z.string().refine(isCountry, "Elige tu país."), city: label("tu ciudad", 80),
+});
+const readPerson = (form: FormData): PersonInput => {
+  const read = (field: keyof PersonInput) => String(form.get(field) ?? "");
+  return { names: read("names"), surnames: read("surnames"), birthDate: read("birthDate"), country: read("country"), city: read("city") };
+};
 const newPassword = z.string().min(8, "Usa al menos 8 caracteres en la contraseña.").max(200, "La contraseña es demasiado larga.");
 const expenseInput = z.object({
   mode: z.enum(SPLIT_MODES).default("equal"),
@@ -76,19 +90,27 @@ async function change(run: (db: Db, user: User) => Promise<void>): Promise<Resul
 }
 
 export async function register(_: AuthState, form: FormData): Promise<AuthState> {
-  const values = { name: String(form.get("name") ?? ""), email: String(form.get("email") ?? "") };
+  const values = { person: readPerson(form), email: String(form.get("email") ?? "") };
   const result = await attempt(async () => {
-    const input = z.object({
-      name: label("tu nombre"), email, password: newPassword,
-    }).parse({ ...values, password: form.get("password") });
+    const person = personColumns(personInput.parse(values.person));
+    const input = z.object({ email, password: newPassword }).parse({ email: values.email, password: form.get("password") });
     const db = await getDb();
-    const user = await registerUser(db, input, await clientIp());
+    const user = await registerUser(db, { ...person, ...input }, await clientIp());
     await startSession(user.id);
     // The page that waits for the confirmation can send it again if this fails.
     after(() => accounts.sendVerification(db, user, nextPath(form)).catch((error) => console.error("No se pudo enviar la confirmación:", error)));
   });
   if (result.error) return { ...values, ...result };
-  redirect(withNext(canSendMail() ? "/verificar" : "/palabra-secreta", nextPath(form)));
+  redirect(withNext(canSendMail() ? "/verificar" : "/formas-de-pago", nextPath(form)));
+}
+
+/** Also for whoever registered before these data were asked for. */
+export async function savePerson(_: PersonState, form: FormData): Promise<PersonState> {
+  const user = await requireUser();
+  const person = readPerson(form);
+  const result = await attempt(async () => people.savePerson(await getDb(), user, personColumns(personInput.parse(person))));
+  if (result.error) return { person, ...result };
+  redirect("/mi-cuenta");
 }
 
 export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {

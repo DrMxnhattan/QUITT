@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { UserError } from "@/lib/errors";
+import { joinNames } from "@/lib/person";
 import { plain, wordProblem } from "@/lib/secret-word";
 import { checkLogin, type User } from "./auth";
 import type { Db } from "./db";
@@ -12,10 +13,12 @@ const DAY = 24 * 60;
 
 /** `password` is null when they have just typed it to sign in. */
 export async function setSecret(db: Db, user: User, input: { word: string; hint: string }, password: string | null, ip: string | null = null): Promise<void> {
-  const problem = wordProblem(input.word, input.hint, user);
+  const [found] = await db.select().from(users).where(eq(users.id, user.id));
+  const { firstName, secondName, thirdName, firstSurname, secondSurname } = found!;
+  const name = joinNames(user.name, firstName, secondName, thirdName, firstSurname, secondSurname);
+  const problem = wordProblem(input.word, input.hint, { name, email: user.email });
   if (problem) throw new UserError(problem);
   if (password !== null) await checkLogin(db, { email: user.email, password }, ip, "La contraseña no coincide.");
-  const [found] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id));
   if (await verifyPassword(input.word, found!.passwordHash)) throw new UserError("La palabra secreta no puede ser igual a tu contraseña.");
   await db.update(users).set({ secretHash: await hashPassword(plain(input.word)), secretHint: input.hint }).where(eq(users.id, user.id));
 }

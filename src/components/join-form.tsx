@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { acceptInvite } from "@/app/actions";
+import { findOwnName } from "@/lib/person";
 
 type Props = { code: string; members: { id: string; name: string; taken: boolean }[]; suggestion: string };
 
 export function JoinForm({ code, members, suggestion }: Props) {
-  const same = members.find((m) => !m.taken && m.name.toLowerCase() === suggestion.toLowerCase());
+  const same = findOwnName(members.filter((m) => !m.taken), suggestion);
   const [memberId, setMemberId] = useState<string | null>(same?.id ?? null);
   const [alias, setAlias] = useState("");
   const [error, setError] = useState<string>();

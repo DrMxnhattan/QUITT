@@ -33,6 +33,13 @@ export default async function HomePage() {
           <div className="actions"><Link className="button quiet" href="/palabra-secreta">Elegirla</Link></div>
         </section>
       )}
+      {!user.hasPerson && (
+        <section className="card padded section">
+          <h2>Completa tus datos</h2>
+          <p className="secondary">Nos faltan tus nombres y apellidos, tu fecha de nacimiento y de dónde eres.</p>
+          <div className="actions"><Link className="button quiet" href="/mis-datos">Completarlos</Link></div>
+        </section>
+      )}
       <Notices notices={await myNotices()} />
       <InstallCard />
       {isEmpty ? (

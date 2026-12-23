@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillRegistration, register } from "./ayudas";
+import { fillRegistration, register, skipSteps } from "./ayudas";
 
 test("adjuntar, ver y quitar el soporte de un gasto", async ({ page, request, browser, isMobile }, info) => {
   await register(page, "Manuel");
@@ -49,7 +49,7 @@ test("adjuntar, ver y quitar el soporte de un gasto", async ({ page, request, br
   await laura.goto(invitation);
   await laura.getByRole("link", { name: "Crear mi usuario" }).click();
   await fillRegistration(laura, "Laura");
-  await laura.getByRole("link", { name: "Ahora no" }).click();
+  await skipSteps(laura);
   await laura.getByRole("button", { name: "Entrar como Laura" }).click();
   await laura.getByRole("button", { name: /Cena/ }).click();
   const inside = laura.getByRole("dialog").getByRole("link", { name: "Ver soporte" });

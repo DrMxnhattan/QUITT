@@ -2,6 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as auth from "@/server/auth";
 import { openLocalDb, type Db } from "@/server/db";
 import * as ledgers from "@/server/ledgers";
+import { personColumns } from "@/lib/person";
+import { personOf, savePerson } from "@/server/person";
+import { setSecret } from "@/server/recovery";
 
 let db: Db;
 let owner: auth.User;
@@ -40,6 +43,26 @@ describe("auth", () => {
     expect(await auth.findSessionUser(db, token)).toBeNull();
   });
 });
+
+describe("person", () => {
+  const input = { names: "ANA MARÍA", surnames: "DE LA CRUZ ROJAS", birthDate: "1990-05-10", country: "CO", city: "Cali" };
+  it("keeps what somebody writes when registering, out of the user that the rest of the application gets", async () => {
+    const ana = await auth.registerUser(db, { ...personColumns(input), email: "ana@ejemplo.com", password: "clave-larga-5" });
+    expect(ana).toEqual({ id: ana.id, name: "ANA DE LA CRUZ", email: "ana@ejemplo.com", verified: false, secretHint: null, hasPerson: true });
+    expect(await personOf(db, ana)).toEqual(input);
+    await expect(setSecret(db, ana, { word: "maría de la cruz", hint: "x" }, null)).rejects.toThrow("No uses tu nombre");
+  });
+  it("lets whoever registered before sign in and fill it in, without touching their ledgers", async () => {
+    const old = await auth.registerUser(db, { name: "Anita", email: "anita@ejemplo.com", password: "clave-larga-6" });
+    const id = await ledgers.createLedger(db, old, { name: "Casa", people: [] });
+    expect(old.hasPerson).toBe(false);
+    expect(await personOf(db, old)).toBeNull();
+    await savePerson(db, old, personColumns(input));
+    const now = await auth.checkLogin(db, { email: "anita@ejemplo.com", password: "clave-larga-6" });
+    expect(now).toMatchObject({ id: old.id, name: "ANA DE LA CRUZ", hasPerson: true });
+    expect((await ledgers.getLedger(db, now, id))!.members.map((m) => m.name)).toEqual(["Anita"]);
+  });
+}, 30_000);
 
 describe("ledgers", () => {
   it("puts the owner first, linked to their user, and drops repeated names", async () => {

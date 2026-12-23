@@ -45,7 +45,7 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
   await expect(page.getByText("Tu parte $ 10.000")).toHaveCount(1);
   await page.getByRole("link", { name: "Resolver" }).click();
   await expect(page.getByText("Andrés te paga")).toBeVisible();
-  await expect(page.getByText("Laura le pagó a Manuel")).toBeVisible();
+  await expect(page.getByText("Laura le pagó a MANUEL ROJAS")).toBeVisible();
 });
 
 test("agregar un pago periódico desde un quitt y eliminarlo", async ({ page }, info) => {

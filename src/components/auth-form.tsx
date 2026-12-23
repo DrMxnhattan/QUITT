@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { logIn, register } from "@/app/actions";
+import { PersonFields, type PersonChoices } from "./person-form";
 
-export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: string }) {
-  const isNew = mode === "registro";
+/** With `person` it registers somebody new. */
+export function AuthForm({ person, next }: { person?: PersonChoices; next?: string }) {
+  const isNew = person !== undefined;
   const [state, action, pending] = useActionState(isNew ? register : logIn, {});
   return (
     <main className="welcome">
@@ -17,12 +19,7 @@ export function AuthForm({ mode, next }: { mode: "entrar" | "registro"; next?: s
         <form action={action}>
           {next && <input type="hidden" name="next" value={next} />}
           {state.error && <p className="error" role="alert">{state.error}</p>}
-          {isNew && (
-            <div className="field">
-              <label htmlFor="name">Nombre</label>
-              <input className="input" id="name" name="name" autoComplete="name" maxLength={60} required defaultValue={state.name} />
-            </div>
-          )}
+          {person && <PersonFields {...person} values={state.person} />}
           <div className="field">
             <label htmlFor="email">Correo</label>
             <input className="input" id="email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
