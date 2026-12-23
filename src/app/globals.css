@@ -130,8 +130,8 @@ label.row { cursor: pointer; min-height: 48px; }
 .past .list { border-top: 1px solid var(--separator); }
 .past > .link { margin-top: 0; }
 .guide + .guide { border-top: 1px solid var(--separator); }
+.steps { margin: 0; padding: 16px 18px 16px 38px; display: flex; flex-direction: column; gap: 10px; }
 .guide summary { min-height: 48px; padding: 14px 16px; font-weight: 550; cursor: pointer; }
-.guide ol { margin: 0; padding: 0 20px 16px 38px; display: flex; flex-direction: column; gap: 8px; }
 
 .sheet { width: min(480px, calc(100vw - 32px)); max-height: 90dvh; margin: auto; padding: 12px 20px 24px; border: 0; border-radius: 20px; background: var(--card); color: var(--label); overflow-y: auto; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.4); }

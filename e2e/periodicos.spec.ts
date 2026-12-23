@@ -26,8 +26,10 @@ test("compartir una suscripción, avisar y registrar el cobro", async ({ page },
 
   await page.getByRole("link", { name: "QUITT", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Avisos" })).toBeVisible();
+  for (const name of ["Grupos", "Quitts", "Periódicos"]) await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Plan de música.*próximo cobro/ })).toBeVisible();
   await shot("avisos");
-  await page.getByRole("link", { name: /Periódicos/ }).click();
+  await page.getByRole("navigation").getByRole("link", { name: /Periódicos/ }).click();
   await card.getByRole("switch").click();
   await expect(page.getByRole("heading", { name: "Avisos" })).toHaveCount(0);
   await page.reload();
